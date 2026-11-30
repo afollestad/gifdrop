@@ -107,10 +107,17 @@ h3[tabindex]:focus-visible,
     padding: 0 max(1.25rem, env(safe-area-inset-right)) 0 max(1.25rem, env(safe-area-inset-left));
 }
 
+/* Nothing follows the content, so it keeps clear of the window's edge and the home
+   indicator itself. Needs the class to outrank the shorthand above. */
+main.container {
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
+}
+
 /* Hero ------------------------------------------------------------------- */
 
 .section-hero {
     position: relative;
+    container-type: inline-size;
     overflow: hidden;
     overflow: clip;
     padding: 5.5rem 0 2.25rem;
@@ -201,6 +208,15 @@ h3[tabindex]:focus-visible,
 
 .top-btn:focus-visible {
     opacity: 1;
+}
+
+/* Once the hero steps aside, its title is level with the header's buttons, and two of them
+   reach it when the hero is under 22.75rem wide. A container measures that in the page's
+   font size, as for `.skills`, since enlarged text brings a wider phone under it too. */
+@container (max-width: 25rem) {
+    body:not([data-view="empty"]) .source-link {
+        display: none;
+    }
 }
 
 .theme-toggle .icon-sun,
@@ -1222,26 +1238,6 @@ progress::-moz-progress-bar {
     font-size: 1.25rem;
     font-weight: 600;
     pointer-events: none;
-}
-
-/* Footer ----------------------------------------------------------------- */
-
-.site-footer {
-    padding: 3rem 1.25rem max(2rem, env(safe-area-inset-bottom));
-    text-align: center;
-    font-size: .875rem;
-    color: var(--secondary);
-}
-
-.site-footer a {
-    text-decoration: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .site-footer a:hover {
-        color: var(--accent-text);
-        text-decoration: underline;
-    }
 }
 
 /* Responsive ------------------------------------------------------------- */
