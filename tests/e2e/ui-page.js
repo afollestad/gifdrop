@@ -202,6 +202,22 @@ const TESTS = {
         await until(() => app.byId('error-panel').hidden, 'the error to clear');
     },
 
+    async 'closing the picker empty-handed is explained where Photos converts first'(app) {
+        app.byId('file-input').dispatchEvent(new app.win.Event('cancel', { bubbles: true }));
+        if (!reportName.endsWith('-ios')) {
+            assert(app.byId('error-panel').hidden, 'nothing to say in this browser');
+            return;
+        }
+        assert(!app.byId('error-panel').hidden, 'shows the reason');
+        assert(/Photos/.test(app.byId('error-message').textContent), 'names Photos');
+        assert(/Photos/.test(app.byId('status-region').textContent), 'announces it');
+        equal(app.doc.body.dataset.screen, 'empty', 'stays on the picker');
+
+        await drop(app, [new File(['text'], 'notes.txt', { type: 'text/plain' })]);
+        app.byId('file-input').dispatchEvent(new app.win.Event('cancel', { bubbles: true }));
+        assert(/notes\.txt isn't a video/.test(app.byId('error-message').textContent), 'leaves an error in place');
+    },
+
     async 'a non-file drag is left alone'(app) {
         const dataTransfer = new app.win.DataTransfer();
         dataTransfer.setData('text/plain', 'hello');

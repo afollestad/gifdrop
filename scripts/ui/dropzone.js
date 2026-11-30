@@ -17,9 +17,9 @@ function carriesFiles(event) {
     return [...(event.dataTransfer?.types ?? [])].includes('Files');
 }
 
-// `canAccept` says whether a file can start now, and `onFile` and `onRejected` get the
-// outcome.
-export function createDropzone({ button, input, overlay, canAccept, onFile, onRejected }) {
+// `canAccept` says whether a file can start now, `onFile` and `onRejected` get the
+// outcome, and `onPickerClosed` hears of the picker closing with nothing chosen.
+export function createDropzone({ button, input, overlay, canAccept, onFile, onRejected, onPickerClosed }) {
     function accept(described) {
         const { file, error } = checkFiles(described);
         if (error) onRejected(error);
@@ -35,6 +35,8 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
         input.value = '';
         if (described.length > 0) accept(described);
     });
+
+    input.addEventListener('cancel', () => onPickerClosed());
 
     function hideOverlay() {
         overlay.hidden = true;

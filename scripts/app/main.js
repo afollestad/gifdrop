@@ -166,6 +166,15 @@ function rejectFile(message) {
     status.say(message);
 }
 
+// On iPhone and iPad, a video from Photos is converted before the page gets it, with the
+// picker left open meanwhile and showing little or no progress, and closing it then
+// cancels. Only the picker's own Format option skips the conversion, so the message
+// points there. That's the system's picker, so there's nothing of it to detect. This
+// goes by `-webkit-touch-callout`, which only WebKit on those devices supports.
+// `navigator.standalone` wouldn't do, since Safari on a Mac has it too.
+const photosConvertsFirst = CSS.supports('-webkit-touch-callout', 'none');
+const PICKER_CLOSED_MESSAGE = "No video arrived. Photos converts a video before handing it over, which can take a minute, so leave the picker open until it closes. To skip that, open the picker's ⋯ menu, tap Options, and set Format to Current.";
+
 const dropzone = createDropzone({
     button: byId('choose-file'),
     input: byId('file-input'),
@@ -173,6 +182,10 @@ const dropzone = createDropzone({
     canAccept: () => state.screen !== 'converting',
     onFile: openFile,
     onRejected: rejectFile,
+    onPickerClosed() {
+        // Left unsaid over an error that's still showing, which matters more.
+        if (photosConvertsFirst && errorPanel.hidden) rejectFile(PICKER_CLOSED_MESSAGE);
+    },
 });
 
 byId('replace-button').addEventListener('click', () => dropzone.openPicker());
