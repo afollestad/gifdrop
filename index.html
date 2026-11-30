@@ -257,14 +257,18 @@
                         <div id="notice-messages"></div>
                     </div>
 
-                    <div class="action-bar">
-                        <div class="estimate" id="estimate" aria-live="off">
-                            <strong id="estimate-value">&nbsp;</strong>
-                            <span id="estimate-detail">&nbsp;</span>
+                    <div class="action-track">
+                        <div class="action-bar" id="action-bar">
+                            <span class="action-backdrop" id="action-backdrop"></span>
+                            <div class="estimate" id="estimate" aria-live="off">
+                                <strong id="estimate-value">&nbsp;</strong>
+                                <span id="estimate-detail">&nbsp;</span>
+                            </div>
+                            <button class="btn-primary" id="convert-button" type="button" disabled>Convert</button>
                         </div>
-                        <button class="btn-primary" id="convert-button" type="button" disabled>Convert</button>
                     </div>
                     <button class="btn-text" id="replace-button" type="button">Choose a different video</button>
+                    <span class="card-end" id="controls-end" aria-hidden="true"></span>
                 </div>
 
                 <div class="panel" id="progress-panel" hidden>

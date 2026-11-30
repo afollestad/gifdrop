@@ -1,5 +1,6 @@
 // Starts the page: the screen state and the ways in. The editor loads separately, when
 // the browser is idle or the moment a file arrives, whichever comes first.
+import { watchActionBar } from '../ui/action-bar.js';
 import { createDropzone } from '../ui/dropzone.js';
 import { createStatus } from '../ui/status.js';
 import { INITIAL_STATE, reduce } from './state.js';
@@ -56,6 +57,7 @@ const els = {
 };
 
 const status = createStatus(byId('status-region'));
+watchActionBar({ backdrop: byId('action-backdrop'), cardEnd: byId('controls-end') });
 const errorPanel = byId('error-panel');
 const errorMessage = byId('error-message');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');

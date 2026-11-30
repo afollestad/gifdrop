@@ -1042,6 +1042,24 @@ body[data-view="converting"] .crop-box {
     gap: .75rem;
 }
 
+/* Only drawn where the bar is pinned, at phone widths. */
+.action-backdrop {
+    display: none;
+}
+
+/* Marks the card's bottom edge, where a pinned bar comes to rest, for `action-bar.js`.
+   Out of the flow at every width, so it's never a row of the card's grid. */
+#controls {
+    position: relative;
+}
+
+.card-end {
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    visibility: hidden;
+}
+
 /* A fixed height, so the button beside it doesn't move as estimates come and go. */
 .estimate {
     display: grid;
@@ -1305,17 +1323,69 @@ progress::-moz-progress-bar {
         width: min(100%, calc(55vh * var(--video-aspect)));
     }
 
+    /* The room the bar has to stay pinned in, since a sticky element can't leave its
+       parent. The card alone would hold the bar below the screen until the card's top
+       had come far enough into view, as under a tall video. So this runs up from the
+       card's end by more than any phone's page is long, taking no room in the card for
+       it, and letting taps through to what it covers. */
+    .action-track {
+        --reach: 500rem;
+        margin: calc(-1 * var(--reach)) -1.25rem -1.25rem;
+        pointer-events: none;
+    }
+
+    .action-track::before {
+        content: "";
+        display: block;
+        height: var(--reach);
+    }
+
     /* Keeps the estimate and Convert in reach on a phone, however far the settings
-       scroll. Opaque rather than blurred, since a blur repaints on every scroll. */
+       scroll. Opaque rather than blurred, since a blur repaints on every scroll. The
+       bar keeps a background of its own under the backdrop's, since Safari on iOS fills
+       the space behind its toolbar with a stuck element's own color: a `::before`
+       backdrop's wasn't used. */
     .action-bar {
         position: sticky;
         bottom: 0;
         z-index: 10;
-        margin: 0 -1.25rem -1.25rem;
         padding: .75rem 1.25rem max(.75rem, env(safe-area-inset-bottom));
-        border-top: 1px solid var(--glass-border);
+        pointer-events: auto;
         border-radius: 0 0 var(--radius) var(--radius);
         background: var(--bg);
+    }
+
+    /* While the bar is pinned, its backdrop reaches the screen's edges, past the card's
+       border and `.container`'s padding. Otherwise the bar looks like the card's bottom
+       edge, with the card's sides beside it, while the card carries on below. */
+    .action-backdrop {
+        display: block;
+        position: absolute;
+        z-index: -1;
+        top: 0;
+        bottom: -1px;
+        left: calc(-1px - max(1.25rem, env(safe-area-inset-left)));
+        right: calc(-1px - max(1.25rem, env(safe-area-inset-right)));
+        border: 1px solid transparent;
+        border-top-color: var(--glass-border);
+        background: var(--bg);
+        box-shadow: 0 -.5rem 1.5rem var(--glass-shadow);
+        transition: left .5s, right .5s, border-radius .5s, box-shadow .5s, border-color .2s;
+        transition-timing-function: cubic-bezier(.3, 0, .2, 1);
+    }
+
+    /* At the card's end, it draws in to lie over the card's bottom edge, border and all,
+       and loses its shadow, since it no longer floats over the settings. It carries that
+       border itself, shown early, so the outline is seen moving in. Covering the card's
+       own until it had drawn all the way in made the border appear at once, at the very
+       end. On a timer rather than following the scroll, since a flick to the page's end
+       covers the last stretch within a frame or two, which looked like no change at all. */
+    .action-backdrop.is-docked {
+        left: -1px;
+        right: -1px;
+        border-color: var(--glass-border);
+        border-radius: 0 0 var(--radius) var(--radius);
+        box-shadow: none;
     }
 
     #controls > .btn-text {

@@ -662,6 +662,60 @@ const TESTS = {
             .filter((entry) => entry.initiatorType === 'fetch' || entry.initiatorType === 'xmlhttprequest' || entry.initiatorType === 'beacon');
         equal(uploads.map((entry) => entry.name).join(), '', 'requests made by the app');
     },
+
+    // A phone's width, and no taller than the window, since what's on screen is judged
+    // against the top window rather than the frame: Chrome's on CI is 437px tall, where a
+    // taller frame left the card's end below it for good.
+    async 'the Convert bar spans the screen until the card ends'(app) {
+        const { width, height } = frame.style;
+        scrollTo(0, 0);
+        frame.style.width = '390px';
+        frame.style.height = `${Math.min(480, innerHeight)}px`;
+        try {
+            pick(app, await fixture('barcode.mp4'));
+            await waitForEditing(app);
+            const bar = app.byId('action-bar');
+            const backdrop = app.byId('action-backdrop');
+            const card = app.byId('controls');
+            const docked = () => backdrop.classList.contains('is-docked');
+            // Measured rather than read from its style, so it's where the backdrop is drawn.
+            const sides = () => [backdrop.getBoundingClientRect(), card.getBoundingClientRect()].map(({ left, right }) => [left, right]);
+            const spansScreen = () => sides()[0][0] <= 0 && sides()[0][1] >= app.doc.documentElement.clientWidth;
+            const liesOnCard = () => sides()[0].every((side, index) => Math.abs(side - sides()[1][index]) < .5);
+            const shadow = () => app.win.getComputedStyle(backdrop).boxShadow;
+            const describe = () => `${docked() ? 'docked' : 'not docked'}, with the backdrop from ${sides()[0].join(' to ')} and the card from ${sides()[1].join(' to ')}, its end at ${Math.round(card.getBoundingClientRect().bottom)} of ${app.win.innerHeight}, in a window ${innerHeight} tall`;
+            const settle = async (settled, what) => {
+                try {
+                    await until(settled, what);
+                } catch (error) {
+                    throw new Error(`${error.message}, ${describe()}`);
+                }
+            };
+            equal(app.win.getComputedStyle(bar).position, 'sticky', 'the bar is pinned at this width');
+            assert(app.doc.documentElement.scrollHeight > app.win.innerHeight, 'the settings run past the screen');
+            // The card starts below this short screen, where it can't hold the bar itself.
+            assert(card.getBoundingClientRect().top > app.win.innerHeight, 'the card starts below the screen');
+            await settle(() => !docked() && spansScreen(), 'the backdrop to span the screen while the card runs on below');
+            const { bottom } = bar.getBoundingClientRect();
+            assert(Math.abs(bottom - app.win.innerHeight) <= 1, `pinned to the screen's bottom before the card is reached, not at ${bottom} of ${app.win.innerHeight}`);
+            assert(shadow() !== 'none', 'the pinned bar casts a shadow');
+            equal(app.doc.documentElement.scrollWidth, app.doc.documentElement.clientWidth, 'nothing is wider than the screen');
+
+            // Scrolled on every look, in case the page grows after the first, as when a
+            // notice arrives, which would leave the card's end below the screen again.
+            const toBottom = () => app.win.scrollTo({ top: app.doc.documentElement.scrollHeight, behavior: 'instant' });
+            await settle(() => { toBottom(); return docked() && liesOnCard() && shadow() === 'none'; }, 'the backdrop to draw in over the card\'s bottom edge, without its shadow');
+            const label = app.byId('loop-label').getBoundingClientRect();
+            const hit = app.doc.elementFromPoint(label.left + label.width / 2, label.top + label.height / 2);
+            equal(hit?.id, 'loop-label', 'what a tap reaches through the room the bar is pinned in');
+
+            app.win.scrollTo({ top: 0, behavior: 'instant' });
+            await settle(() => !docked() && spansScreen(), 'the backdrop to span the screen again');
+        } finally {
+            frame.style.width = width;
+            frame.style.height = height;
+        }
+    },
 };
 
 const pageErrors = [];
