@@ -145,6 +145,35 @@ async function downloadBytes({ byId }) {
     return response.blob();
 }
 
+// Whether the header's logo and buttons are clear of each other, and of the hero's icon and
+// title, with the frame at each width and the text at each size. The frame can't be wider
+// than the window, so on a phone the widest of these checks the window's own width.
+function checkHeader({ doc }, sizes) {
+    // By size, since an element hidden by its parent keeps its own `display`.
+    const shown = (selector) => [...doc.querySelectorAll(selector)]
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0);
+    const apart = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    const { width } = frame.style;
+    try {
+        for (const [frameWidth, textSize] of sizes) {
+            frame.style.width = `${frameWidth}px`;
+            doc.documentElement.style.fontSize = `${textSize}%`;
+            const at = `at ${frameWidth}px with ${textSize}% text`;
+            const controls = shown('.top-brand > *, .top-actions > *');
+            const title = shown('.hero-copy .app-icon, .hero-copy h1');
+            assert(controls.length >= 2, `the logo and the theme toggle should be showing ${at}`);
+            equal(title.length, 2, `the hero's icon and title showing ${at}`);
+            controls.forEach((control, index) => {
+                assert(controls.slice(index + 1).every((other) => apart(control, other)), `the header's controls should be clear of each other ${at}`);
+                assert(title.every((part) => apart(control, part)), `the title should be clear of the header ${at}`);
+            });
+        }
+    } finally {
+        frame.style.width = width;
+    }
+}
+
 const TESTS = {
     async 'starts on the picker, with the editor out of the way'(app) {
         assert(!app.byId('picker').hidden, 'picker visible');
@@ -715,6 +744,19 @@ const TESTS = {
             frame.style.width = width;
             frame.style.height = height;
         }
+    },
+
+    // The title is below the header here, so it's the logo and the buttons that could meet.
+    async 'the header stays clear on the empty screen, however large the text'(app) {
+        checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100]]);
+    },
+
+    // Text is enlarged once the video is open, since Chrome kept a container query's old
+    // answer when the root font size changed on the empty screen.
+    async 'the collapsed title stays clear of the header, however large the text'(app) {
+        pick(app, await fixture('barcode.mp4'));
+        await waitForEditing(app);
+        checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100], [600, 175]]);
     },
 };
 

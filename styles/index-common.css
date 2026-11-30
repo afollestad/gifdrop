@@ -219,6 +219,13 @@ main.container {
     }
 }
 
+/* On any screen, both buttons reach the logo under 11.75rem. */
+@container (max-width: 13rem) {
+    .source-link {
+        display: none;
+    }
+}
+
 .theme-toggle .icon-sun,
 .theme-toggle .icon-moon {
     display: none;
@@ -284,6 +291,14 @@ body:not([data-view="empty"]) .app-icon {
 body:not([data-view="empty"]) .hero-copy h1 {
     font-size: 1.5rem;
     letter-spacing: -.02em;
+}
+
+/* The title needs a hero 16.25rem wide to fit between the logo and the theme toggle, which
+   a small phone falls short of once text is enlarged. There it goes below them. */
+@container (max-width: 17rem) {
+    body:not([data-view="empty"]) .hero-copy {
+        margin-top: 3rem;
+    }
 }
 
 /* Buttons ---------------------------------------------------------------- */
