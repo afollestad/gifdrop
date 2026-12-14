@@ -154,7 +154,7 @@ function checkHeader({ doc }, sizes) {
         .map((element) => element.getBoundingClientRect())
         .filter((box) => box.width > 0 && box.height > 0);
     const apart = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
-    const button = doc.querySelector('.top-actions [popovertarget="support-options"]');
+    const button = doc.querySelector('.top-actions .support-toggle');
     const panel = doc.getElementById('support-options');
     const links = panel.querySelectorAll('a');
     equal(links.length, 2, 'both support options present');
