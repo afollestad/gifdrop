@@ -1,7 +1,6 @@
 /* Theme-independent layout for gifdrop.af.codes, in the same family as af.codes and
    the app sites. Color tokens and the glow painted with them live in index-light.css
-   and index-dark.css. Only transform and opacity animate, so nothing here repaints
-   the page during a transition. */
+   and index-dark.css. */
 
 :root {
     --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -118,8 +117,8 @@ main.container {
 .section-hero {
     position: relative;
     container-type: inline-size;
-    overflow: hidden;
-    overflow: clip;
+    /* Let the fallback support panel extend below the collapsed hero. */
+    overflow-x: clip;
     padding: 5.5rem 0 2.25rem;
     text-align: center;
 }
@@ -132,9 +131,7 @@ main.container {
     mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
 }
 
-.hero-copy,
-.top-brand,
-.top-actions {
+.hero-copy {
     position: relative;
     z-index: 1;
 }
@@ -146,14 +143,16 @@ main.container {
     height: 2.5rem;
     display: flex;
     align-items: center;
+    --bar-inset: max(min(1.5rem, 5vw), env(safe-area-inset-left), env(safe-area-inset-right));
+    z-index: 2;
 }
 
 .top-brand {
-    left: max(1.5rem, env(safe-area-inset-left));
+    left: var(--bar-inset);
 }
 
 .top-actions {
-    right: max(1.5rem, env(safe-area-inset-right));
+    right: var(--bar-inset);
     gap: .5rem;
 }
 
@@ -210,17 +209,15 @@ main.container {
     opacity: 1;
 }
 
-/* Once the hero steps aside, its title is level with the header's buttons, and two of them
-   reach it when the hero is under 22.75rem wide. A container measures that in the page's
-   font size, as for `.skills`, since enlarged text brings a wider phone under it too. */
-@container (max-width: 25rem) {
+/* Leave room for the centered title when the editor shares the header row. */
+@container (max-width: 32rem) {
     body:not([data-view="empty"]) .source-link {
         display: none;
     }
 }
 
-/* On any screen, both buttons reach the logo under 11.75rem. */
-@container (max-width: 13rem) {
+/* Four touch targets plus their gaps need 12rem before the side insets. */
+@container (max-width: 16rem) {
     .source-link {
         display: none;
     }
@@ -229,6 +226,103 @@ main.container {
 .theme-toggle .icon-sun,
 .theme-toggle .icon-moon {
     display: none;
+}
+
+/* Support options -------------------------------------------------------- */
+
+/* The browser's tap highlight can paint a square over rounded controls. */
+.support-toggle,
+.support-options a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.support-toggle:active,
+.support-toggle.is-pressed {
+    background-color: var(--glass-border);
+    background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+    opacity: 1;
+}
+
+.support-options {
+    --hover-fill: rgba(128, 128, 128, .22);
+    --pressed-fill: rgba(128, 128, 128, .35);
+    display: none;
+    position: absolute;
+    inset: calc(100% + .5rem) 0 auto auto;
+    width: min(13rem, 100vw - 2 * var(--bar-inset));
+    max-height: calc(100vh - 5rem);
+    max-height: calc(100svh - 5rem);
+    overflow: auto;
+    margin: 0;
+    padding: .375rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 1rem;
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: 0 .5rem 1.5rem var(--icon-shadow);
+    text-align: left;
+}
+
+@supports (color: color-mix(in srgb, black, white)) {
+    .support-options {
+        --hover-fill: color-mix(in srgb, var(--accent) 16%, var(--bg));
+        --pressed-fill: color-mix(in srgb, var(--accent) 29%, var(--bg));
+    }
+}
+
+/* In the top layer the containing block is the page, not .top-actions. */
+.support-options:popover-open {
+    display: block;
+    inset: 4rem var(--bar-inset) auto auto;
+}
+
+.support-options.is-open {
+    display: block;
+}
+
+.support-options a {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    min-height: 2.75rem;
+    padding: .5rem .75rem;
+    border-radius: .625rem;
+    background-color: var(--glass-border);
+    background-color: color-mix(in srgb, var(--fg) 6%, var(--bg));
+    color: inherit;
+    font-size: .9375rem;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+    transition: background-color .15s ease;
+}
+
+.support-options a + a {
+    margin-top: .25rem;
+}
+
+.support-options svg {
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .support-options a:hover {
+        background-color: var(--hover-fill);
+    }
+}
+
+.support-options a:focus-visible {
+    background-color: var(--hover-fill);
+    outline-offset: -2px;
+}
+
+.support-options a:active,
+.support-options a.is-pressed {
+    background-color: var(--pressed-fill);
+    transition: none;
 }
 
 /* Has its plate and corners in the image; drop-shadow follows its alpha. */
@@ -241,7 +335,7 @@ main.container {
 
 .hero-copy h1 {
     display: inline-block;
-    font-size: clamp(2.75rem, 7vw, 4.25rem);
+    font-size: clamp(min(2.75rem, 20vw), 7vw, 4.25rem);
     letter-spacing: -.035em;
     line-height: 1.1;
 }
@@ -293,11 +387,16 @@ body:not([data-view="empty"]) .hero-copy h1 {
     letter-spacing: -.02em;
 }
 
-/* The title needs a hero 16.25rem wide to fit between the logo and the theme toggle, which
-   a small phone falls short of once text is enlarged. There it goes below them. */
-@container (max-width: 17rem) {
+/* The installed app has only the mark and theme toggle flanking its title. */
+@container (max-width: 25rem) {
     body:not([data-view="empty"]) .hero-copy {
         margin-top: 3rem;
+    }
+}
+
+@container (17rem < width <= 25rem) {
+    body:not([data-view="empty"]) .top-brand:has(.brand-mark) ~ .hero-copy {
+        margin-top: 0;
     }
 }
 

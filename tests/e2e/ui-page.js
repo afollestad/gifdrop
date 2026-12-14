@@ -154,6 +154,10 @@ function checkHeader({ doc }, sizes) {
         .map((element) => element.getBoundingClientRect())
         .filter((box) => box.width > 0 && box.height > 0);
     const apart = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    const button = doc.querySelector('.top-actions [popovertarget="support-options"]');
+    const panel = doc.getElementById('support-options');
+    const links = panel.querySelectorAll('a');
+    equal(links.length, 2, 'both support options present');
     const { width } = frame.style;
     try {
         for (const [frameWidth, textSize] of sizes) {
@@ -162,12 +166,25 @@ function checkHeader({ doc }, sizes) {
             const at = `at ${frameWidth}px with ${textSize}% text`;
             const controls = shown('.top-brand > *, .top-actions > *');
             const title = shown('.hero-copy .app-icon, .hero-copy h1');
-            assert(controls.length >= 2, `the logo and the theme toggle should be showing ${at}`);
+            equal(shown('.brand-logo, #theme-toggle').length, 2, `logo and theme toggle showing ${at}`);
+            assert(button.getBoundingClientRect().width > 0, `support button showing ${at}`);
             equal(title.length, 2, `the hero's icon and title showing ${at}`);
             controls.forEach((control, index) => {
                 assert(controls.slice(index + 1).every((other) => apart(control, other)), `the header's controls should be clear of each other ${at}`);
                 assert(title.every((part) => apart(control, part)), `the title should be clear of the header ${at}`);
             });
+
+            button.click();
+            const bounds = panel.getBoundingClientRect();
+            assert(bounds.width && bounds.left >= 0 && bounds.right <= doc.documentElement.clientWidth, `support panel fits ${at}`);
+            assert(panel.scrollWidth <= panel.clientWidth, `support items fit ${at}`);
+            for (const link of links) {
+                const box = link.getBoundingClientRect();
+                const hit = doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                assert(link.contains(hit), `support item reachable ${at}`);
+            }
+            button.click();
+            equal(panel.getBoundingClientRect().width, 0, `support panel closes ${at}`);
         }
     } finally {
         frame.style.width = width;
