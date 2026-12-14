@@ -182,7 +182,9 @@ async function checkHeader({ doc, win }, sizes) {
 
             button.click();
             const bounds = panel.getBoundingClientRect();
-            assert(bounds.width && bounds.left >= 0 && bounds.right <= doc.documentElement.clientWidth, `support panel fits ${at}`);
+            const pageWidth = doc.documentElement.clientWidth;
+            assert(bounds.width && bounds.left >= 0 && bounds.right <= pageWidth,
+                `support panel from ${bounds.left} to ${bounds.right} should fit within ${pageWidth}px ${at}`);
             assert(panel.scrollWidth <= panel.clientWidth, `support items fit ${at}`);
             for (const link of links) {
                 const box = link.getBoundingClientRect();
@@ -772,6 +774,14 @@ const TESTS = {
     // The title is below the header here, so it's the logo and the buttons that could meet.
     async 'the header stays clear on the empty screen, however large the text'(app) {
         await checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100]]);
+    },
+
+    async 'support options fit beside a wide scrollbar'(app) {
+        // Force a non-overlay scrollbar even on Macs that hide it by default.
+        const style = app.doc.createElement('style');
+        style.textContent = 'html { overflow-y: scroll; } html::-webkit-scrollbar { width: 20px; }';
+        app.doc.head.append(style);
+        await checkHeader(app, [[320, 150]]);
     },
 
     // Text is enlarged once the video is open, since Chrome kept a container query's old

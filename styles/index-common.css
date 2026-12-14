@@ -250,6 +250,8 @@ main.container {
     position: absolute;
     inset: calc(100% + .5rem) 0 auto auto;
     width: min(13rem, 100vw - 2 * var(--bar-inset));
+    /* The hero excludes the space taken by a desktop scrollbar, which 100vw includes. */
+    max-width: calc(100cqi - 2 * var(--bar-inset));
     max-height: calc(100vh - 5rem);
     max-height: calc(100svh - 5rem);
     overflow: auto;
