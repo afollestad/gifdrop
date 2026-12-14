@@ -69,12 +69,9 @@ export class VideoSeeker {
         this.#onMiss = onMiss;
     }
 
-    // Resolves with whether a new frame was seen. The first long seek to see none goes
-    // somewhere nearby and tries again, since a rare seek on iOS has captured an earlier frame,
-    // too briefly for anyone to notice. A video with long gaps misses this way too,
-    // which is why it's only the first. Without frame callbacks every long seek looks like
-    // a miss, so the first is always tried again, as iOS's first-seek miss could otherwise
-    // get through unseen. A hidden tab's timers and callbacks can't be trusted, so it isn't.
+    // Resolves with whether a new frame was seen. On iOS a missed seek can leave an old
+    // frame on screen until we seek away and back. Limit retries of long seeks to the first miss, since
+    // gaps in the video and browsers without frame callbacks can make every jump look missed.
     async seek(target) {
         const first = !this.#settled;
         if (first) {
@@ -85,8 +82,13 @@ export class VideoSeeker {
         const from = video.currentTime;
         const missesBefore = this.#longSeekMisses;
         const landed = await this.#seekOnce(target, { first });
+        if (landed || document.hidden) return landed;
+
         const firstLongMiss = missesBefore === 0 && this.#longSeekMisses === 1;
-        if (!firstLongMiss || document.hidden) return landed;
+        // Even a short first seek can leave iOS showing the warm-up frame past the requested time.
+        const missedRewind = first && target < from && this.#shownMediaTime !== null
+            && !showsNewFrame(this.#shownMediaTime, target, from);
+        if (!firstLongMiss && !missedRewind) return false;
         await this.#seekOnce(retryWaypoint(target, from), { untilSeeked: true });
         return this.#seekOnce(target);
     }

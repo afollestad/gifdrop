@@ -14,10 +14,12 @@ class FakeVideo extends EventTarget {
     #paint;
     #seekedAfterMs;
     #callback = null;
+    #initialFrame;
 
-    constructor({ at = 0, paint = () => null, seekedAfterMs = () => 0 } = {}) {
+    constructor({ at = 0, initialFrame = null, paint = () => null, seekedAfterMs = () => 0 } = {}) {
         super();
         this.#time = at;
+        this.#initialFrame = initialFrame;
         this.#paint = paint;
         this.#seekedAfterMs = seekedAfterMs;
     }
@@ -42,6 +44,11 @@ class FakeVideo extends EventTarget {
     }
 
     requestVideoFrameCallback(callback) {
+        if (this.#initialFrame !== null) {
+            const mediaTime = this.#initialFrame;
+            this.#initialFrame = null;
+            queueMicrotask(() => callback(0, { mediaTime }));
+        }
         this.#callback = callback;
         return 1;
     }
@@ -109,6 +116,19 @@ test('a first seek that misses is reported however short, and later short ones a
     assert.equal(await settled(seeker.seek(0.001)), false);
     assert.equal(await settled(seeker.seek(0.068)), false);
     assert.deepEqual(misses.map(({ target, first, shownMediaTime }) => [target, first, shownMediaTime]), [[0.001, true, null]]);
+});
+
+test('a missed first seek back from the warm-up frame retries before capture', async () => {
+    const video = new FakeVideo({ at: 0.05, initialFrame: 1 / 30, paint: (position, index) => (index === 2 ? 0 : null) });
+    const seeker = new VideoSeeker(video);
+    assert.equal(await settled(seeker.seek(0.001)), true);
+    assert.deepEqual(video.seeks, [0.001, 0.05, 0.001]);
+});
+
+test('a first seek back within the showing frame needs no retry', async () => {
+    const video = new FakeVideo({ at: 0.05, initialFrame: 0 });
+    assert.equal(await settled(new VideoSeeker(video).seek(0.001)), false);
+    assert.deepEqual(video.seeks, [0.001]);
 });
 
 test('a miss reports the frame last known to be showing', async () => {

@@ -70,9 +70,8 @@ export function isLongSeek(distance) {
     return distance > LONG_SEEK;
 }
 
-// Where to go before repeating a long seek that found no new frame, since seeking to the
-// same position again doesn't make it paint. It's back toward where the seek came from, so
-// the repeat is still a long seek, but close to the target, so there's little more to decode.
+// Seeking to the same position again doesn't make it paint. Go back toward the start
+// of the seek, far enough to keep a long seek long without decoding too much again.
 export function retryWaypoint(target, from) {
     const distance = Math.min(Math.abs(from - target), RETRY_WAYPOINT_DISTANCE);
     return from < target ? target - distance : target + distance;

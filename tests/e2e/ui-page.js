@@ -148,7 +148,7 @@ async function downloadBytes({ byId }) {
 // Whether the header's logo and buttons are clear of each other, and of the hero's icon and
 // title, with the frame at each width and the text at each size. The frame can't be wider
 // than the window, so on a phone the widest of these checks the window's own width.
-function checkHeader({ doc }, sizes) {
+async function checkHeader({ doc, win }, sizes) {
     // By size, since an element hidden by its parent keeps its own `display`.
     const shown = (selector) => [...doc.querySelectorAll(selector)]
         .map((element) => element.getBoundingClientRect())
@@ -163,6 +163,8 @@ function checkHeader({ doc }, sizes) {
         for (const [frameWidth, textSize] of sizes) {
             frame.style.width = `${frameWidth}px`;
             doc.documentElement.style.fontSize = `${textSize}%`;
+            // The parent resizes the iframe, but the header's container queries run in the child.
+            await new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done)));
             const at = `at ${frameWidth}px with ${textSize}% text`;
             const controls = shown('.top-brand > *, .top-actions > *');
             const title = shown('.hero-copy .app-icon, .hero-copy h1');
@@ -171,7 +173,11 @@ function checkHeader({ doc }, sizes) {
             equal(title.length, 2, `the hero's icon and title showing ${at}`);
             controls.forEach((control, index) => {
                 assert(controls.slice(index + 1).every((other) => apart(control, other)), `the header's controls should be clear of each other ${at}`);
-                assert(title.every((part) => apart(control, part)), `the title should be clear of the header ${at}`);
+                const overlap = title.find((part) => !apart(control, part));
+                if (overlap) {
+                    const bounds = (box) => `(${box.left}, ${box.top}) to (${box.right}, ${box.bottom})`;
+                    throw new Error(`Title ${bounds(overlap)} overlaps header control ${bounds(control)} ${at}`);
+                }
             });
 
             button.click();
@@ -765,7 +771,7 @@ const TESTS = {
 
     // The title is below the header here, so it's the logo and the buttons that could meet.
     async 'the header stays clear on the empty screen, however large the text'(app) {
-        checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100]]);
+        await checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100]]);
     },
 
     // Text is enlarged once the video is open, since Chrome kept a container query's old
@@ -773,7 +779,7 @@ const TESTS = {
     async 'the collapsed title stays clear of the header, however large the text'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
-        checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100], [600, 175]]);
+        await checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100], [600, 175]]);
     },
 };
 
