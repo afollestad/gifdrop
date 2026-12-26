@@ -9,7 +9,7 @@ import { formatTime, parseTime, spokenTime } from '../app/format.js';
 const STEPS = 2000;
 const KEY_STEP = 0.1;
 const LARGE_KEY_STEP = 1;
-const KEY_DIRECTIONS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+const PAGE_SHARE = 0.1;
 
 export function createTrim({ track, selection, startRange, endRange, startText, endText, length, onChange, onSlide }) {
     let duration = 1;
@@ -17,6 +17,7 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
     let end = 1;
     let slide = null;
     let slideFrame = 0;
+    let pressed = false;
 
     for (const range of [startRange, endRange]) {
         range.max = STEPS;
@@ -53,20 +54,41 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
     }
 
     function bindRange(range, moved) {
+        const current = () => (moved === 'start' ? start : end);
+        const moveTo = (time) => onChange(moved === 'start' ? time : start, moved === 'end' ? time : end, moved);
+
         range.addEventListener('input', () => {
-            const value = duration * (range.value / STEPS);
-            onChange(moved === 'start' ? value : start, moved === 'end' ? value : end, moved);
+            const steps = range.value - stepAt(current());
+            // VoiceOver's adjust gestures move a range by one step, with no key or pointer.
+            // TalkBack's move it by 5%, however small the step.
+            if (!pressed && Math.abs(steps) === 1) moveTo(current() + steps * KEY_STEP);
+            else moveTo(duration * (range.value / STEPS));
         });
         // The range's own step is fine for dragging but far too small for a key press, and on a
-        // long video too coarse, so its rounded value can't be what the press adds to.
+        // long video too coarse, so its rounded value can't be what the press adds to. The other
+        // keys are here since the range could move by one step for them, as for a gesture.
         range.addEventListener('keydown', (event) => {
-            const direction = KEY_DIRECTIONS[event.key];
-            if (!direction) return;
+            const step = event.shiftKey ? LARGE_KEY_STEP : KEY_STEP;
+            const back = current() - step;
+            const forward = current() + step;
+            const time = {
+                ArrowLeft: back,
+                ArrowDown: back,
+                ArrowRight: forward,
+                ArrowUp: forward,
+                PageDown: current() - duration * PAGE_SHARE,
+                PageUp: current() + duration * PAGE_SHARE,
+                Home: 0,
+                End: duration,
+            }[event.key];
+            if (time === undefined) return;
             event.preventDefault();
-            const value = (moved === 'start' ? start : end) + direction * (event.shiftKey ? LARGE_KEY_STEP : KEY_STEP);
-            onChange(moved === 'start' ? value : start, moved === 'end' ? value : end, moved);
+            moveTo(time);
         });
-        range.addEventListener('pointerdown', () => raise(range));
+        range.addEventListener('pointerdown', () => {
+            pressed = true;
+            raise(range);
+        });
         range.addEventListener('focus', () => raise(range));
     }
 
@@ -136,6 +158,7 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
         if (event.pointerId === slide?.pointerId) endSlide(slide.original);
     });
 
+    for (const release of ['pointerup', 'pointercancel']) document.addEventListener(release, () => { pressed = false; });
     bindRange(startRange, 'start');
     bindRange(endRange, 'end');
     bindText(startText, 'start');

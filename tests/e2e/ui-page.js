@@ -440,6 +440,7 @@ const TESTS = {
             trim.setRange(.1, duration - .1);
             for (const [handle, i, end] of [[startRange, 0, 0], [endRange, 1, duration]]) {
                 const before = handle.value;
+                handle.dispatchEvent(new Event('pointerdown'));
                 handle.value = end === 0 ? 0 : handle.max;
                 assert(handle.value !== before, `a handle close to ${end} of ${duration}s has room to move there`);
                 handle.dispatchEvent(new Event('input'));
@@ -633,6 +634,30 @@ const TESTS = {
         fire(box, 'pointerup', rect.right - rect.width / 2, rect.bottom - rect.height / 2);
         equal(app.byId('crop-width').value, '320', 'dragged to half the width');
         equal(app.byId('crop-height').value, '180', 'and half the height');
+    },
+
+    async 'one adjustment from VoiceOver moves a trim handle as far as an arrow key'(app) {
+        pick(app, await loadFixture('hour.mp4'));
+        await waitForEditing(app);
+        const start = app.byId('trim-start');
+        const text = () => app.byId('trim-start-text').value;
+        const adjust = (steps) => setRange(app, start, Number(start.value) + steps * start.getAttribute('step'));
+        for (let i = 0; i < 5; i++) adjust(1);
+        equal(text(), '0:00.5', 'five up');
+        for (let i = 0; i < 5; i++) adjust(-1);
+        equal(text(), '0:00.0', 'and five back');
+        press(app, start, 'Home');
+        adjust(200);
+        equal(text(), '6:00.0', 'a larger move goes where it says');
+        press(app, start, 'PageDown');
+        equal(text(), '0:00.0', 'Page Down goes back a tenth, or to the start');
+        adjust(200);
+        press(app, start, 'Home');
+        equal(text(), '0:00.0', 'Home goes to the start');
+
+        start.dispatchEvent(new app.win.PointerEvent('pointerdown', { bubbles: true }));
+        adjust(1);
+        equal(text(), '0:01.8', 'a drag keeps the fine steps');
     },
 
     async 'a small crop on a phone can be moved by its middle and resized by every handle'(app) {
