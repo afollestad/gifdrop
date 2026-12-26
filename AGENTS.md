@@ -1,6 +1,6 @@
 # gifdrop.af.codes
 
-A video-to-GIF site that does everything in the browser. `main` is the published site: GitHub Pages serves the repo root through Jekyll, so anything committed here can go live unless `_config.yml` excludes it. There's no build step. Preview with a local static server rather than opening the file directly, since module scripts and workers need one. Safari can keep using old files from a server that sends no cache headers, so have it send `Cache-Control: no-store`.
+A video-to-GIF site that does everything in the browser. `main` is the published site: GitHub Pages serves the repo root through Jekyll, so anything pushed here goes live once the tests pass, unless `_config.yml` excludes it. There's no build step. Preview with a local static server rather than opening the file directly, since module scripts and workers need one. Safari can keep using old files from a server that sends no cache headers, so have it send `Cache-Control: no-store`.
 
 ## Keep this file and the README up to date
 
@@ -13,6 +13,8 @@ After changing files, architecture, conventions or behavior, check whether this 
 - Run `/self-review-diff` before committing.
 
 ## Publishing
+
+`ci.yml` publishes a push to `main` once the unit, Chrome and Firefox tests pass. Safari's and iOS's can fail after that, so wait for them before calling a push done. This needs the source in GitHub's Pages settings to stay GitHub Actions: with a branch there, every push goes live untested. The domain is set there too, since `CNAME` only counts for a branch.
 
 `_config.yml` names root files outright, because Jekyll's `**/*.md` doesn't match the repo root. `LICENSE.md` must never be published, while `vendor/gifenc/LICENSE.txt` must be, since the MIT license requires it, which is why that one isn't Markdown. When adding anything at the root that isn't part of the site, add it to `exclude`.
 
@@ -89,7 +91,7 @@ Each of these was measured, and the code's comments say why. Don't simplify them
 - `npm run fixtures` generates videos into `tests/fixtures/`, which is ignored, using `ffmpeg`. On a Mac, it also runs `tests/make-apple-fixtures.sh`, which makes `barcode-alpha.mov`, HEVC with alpha, with `avconvert` from a ProRes 4444 source. CI makes fixtures on Linux, so its macOS jobs run that script themselves.
 - The alpha fixtures repeat the frame number in alpha alone. A browser in a case's `opaqueIn` decodes the format's color but not its alpha, so there the case counts as unsupported, but a run fails if no format kept alpha.
 - `npm run test:e2e -- <browser> [suite]` runs the `capture`, `convert` and `ui` suites in `chrome`, `firefox`, `safari` or `ios` (or `ios=<udid>`). Set `CHROME_PATH` or `FIREFOX_PATH` for a specific binary. Barcode fixtures encode each frame's number, so a wrong frame fails by name. A failing `ui` test adds the page's console warnings, such as a failed estimate's error. Safari's tab must stay visible, since capture pauses while hidden. Safari's and iOS's tabs close themselves once a suite passes, and stay open when it fails, since the runner tells each page its verdict in reply to its final report. WebKit only lets a page close a tab whose history has one entry, which is why `ui` replaces its frame's location rather than setting `src`. An `IntersectionObserver` in the `ui` suite's frame judges what's on screen against the top window, so a test of one keeps the frame no taller than the window: Chrome's on CI is 437px tall, and a 480px frame there left the card's end off screen however far the frame scrolled.
-- `.github/workflows/ci.yml` runs all of it. macOS minutes cost 10x on a private repo.
+- `.github/workflows/ci.yml` runs all of it, and the `Main` ruleset requires its test jobs by name. macOS minutes cost 10x on a private repo.
 - `tests/e2e/screenshots.mjs` captures every screen at each width and theme, using generated footage.
 - `npm run test:footage -- <browser> <path>` tries a real video and leaves GIFs in `tests/e2e/out/`, which is ignored. Someone's own videos may be private, so read its numbers rather than opening frames, delete the output afterward, and never commit or upload any of it.
 

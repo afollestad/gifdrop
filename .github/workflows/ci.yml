@@ -57,22 +57,14 @@ jobs:
   e2e:
     name: E2E (${{ matrix.browser }})
     needs: fixtures
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - browser: chrome
-            os: ubuntu-latest
-          - browser: firefox
-            os: ubuntu-latest
-          - browser: safari
-            os: macos-latest
-          - browser: ios
-            os: macos-latest
+        browser: [chrome, firefox]
 
-    steps:
+    steps: &e2e-steps
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -108,3 +100,67 @@ jobs:
           path: tests/e2e/out
           if-no-files-found: ignore
           retention-days: 7
+
+  # Apart from the others so that publishing doesn't wait for a Mac runner, which can take
+  # over an hour.
+  e2e-apple:
+    name: E2E (${{ matrix.browser }})
+    needs: fixtures
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [safari, ios]
+
+    steps: *e2e-steps
+
+  # Runs beside the tests, since a deploy can't always find an artifact uploaded moments
+  # before it.
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build
+        uses: actions/jekyll-build-pages@v1
+
+      # By the start of the name, since Jekyll turns Markdown it wasn't told to exclude into
+      # HTML.
+      - name: Check what's published
+        run: |
+          test -f _site/vendor/gifenc/LICENSE.txt
+          if ls _site | grep -iE '^(agents|claude|license|readme|package|tests|og-image)'; then exit 1; fi
+
+      # Named by attempt, since running every job again leaves the last one's behind, and a
+      # deploy refuses to choose between two of the same name.
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          name: github-pages-${{ github.run_attempt }}
+
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/main'
+    needs: [unit, e2e, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
