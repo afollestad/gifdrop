@@ -38,6 +38,7 @@ scripts/app/format.js        Pure: times and sizes as people read and hear them
 scripts/app/messages.js      Pure: what to say when things go wrong
 scripts/app/file-check.js    Pure: whether a file could be a video
 scripts/app/estimate-math.js Pure: predicting a GIF's size from a sample
+scripts/app/time-left.js     Pure: how long a conversion has left
 scripts/app/seek-policy.js   Pure: deciding when a seek has landed
 scripts/app/video-source.js  Loading a video until its frames can be captured
 scripts/app/video-seeker.js  Seeking until the new frame is showing

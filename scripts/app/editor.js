@@ -11,10 +11,10 @@ import { estimate } from './estimator.js';
 import { formatBytes, formatTime } from './format.js';
 import { convertErrorMessage, HDR_NOTICE, HIDDEN_TAB_MESSAGE, loadErrorMessage, UNREADABLE_END_NOTICE } from './messages.js';
 import { aspectNumber, clampTrim, deriveOutput, initialSettings, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from './settings.js';
+import { TimeLeft } from './time-left.js';
 import { VideoSession } from './video-session.js';
 
 const ESTIMATE_DELAY_MS = 500;
-const MIN_ETA_SAMPLE_S = 1;
 
 // `els` holds the page's elements. `dispatch` sends state events to the app, and
 // `status` announces to screen readers.
@@ -298,17 +298,14 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         els.progressBar.value = 0;
         els.progressDetail.textContent = 'Reading the video…';
 
-        const began = performance.now();
-        let pausedFor = 0;
-        let pausedAt = 0;
-
+        const timeLeft = new TimeLeft();
         const onProgress = ({ done, total, bytes }) => {
             if (!isCurrent()) return;
             const share = done / total;
             els.progressBar.value = share;
-            const elapsed = (performance.now() - began - pausedFor) / 1000;
-            const left = Math.ceil((elapsed / done) * (total - done));
-            const eta = elapsed >= MIN_ETA_SAMPLE_S && left > 0 ? `, about ${formatTime(left).replace(/\.\d$/, '')} left` : '';
+            timeLeft.step(performance.now());
+            const left = timeLeft.seconds(total - done);
+            const eta = left ? `, about ${formatTime(left).replace(/\.\d$/, '')} left` : '';
             const written = bytes > 0 ? `${formatBytes(bytes)} so far` : 'Reading the video';
             // A boomerang writes its return trip after the last frame is captured.
             els.progressDetail.textContent = done === total ? 'Finishing up…' : `${written}${eta}`;
@@ -328,12 +325,10 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
                     signal: job.signal,
                     onProgress,
                     onPaused: () => {
-                        pausedAt = performance.now();
+                        timeLeft.pause(performance.now());
                         if (isCurrent()) els.progressDetail.textContent = HIDDEN_TAB_MESSAGE;
                     },
-                    onResumed: () => {
-                        pausedFor += performance.now() - pausedAt;
-                    },
+                    onResumed: () => timeLeft.resume(performance.now()),
                 });
             });
             if (!isCurrent()) return;

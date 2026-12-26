@@ -838,6 +838,22 @@ const TESTS = {
         await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
     },
 
+    async 'the time left ignores the wait for an earlier check of the video'(app) {
+        // Checking that this one plays to its end takes seconds, since it doesn't.
+        pick(app, await fixture('barcode-cutoff.mp4'));
+        await waitForEditing(app);
+        const detail = app.byId('progress-detail');
+        let first = null;
+        new app.win.MutationObserver(() => {
+            first ??= /about (\d+):\d\d left/.exec(detail.textContent);
+        }).observe(detail, { childList: true });
+        app.byId('convert-button').click();
+        await until(() => first || app.doc.body.dataset.screen !== 'converting', 'a time left, or the end', 60000);
+        assert(first, `a time left shows before the ${app.doc.body.dataset.screen} screen does`);
+        equal(first[1], '0', `the minutes in "${first[0]}"`);
+        if (app.doc.body.dataset.screen === 'converting') app.byId('cancel-button').click();
+    },
+
     async 'quick cancels and restarts leave only the latest job in charge'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
