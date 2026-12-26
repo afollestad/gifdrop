@@ -1,7 +1,7 @@
 // Runs a video of your own through a spread of settings and prints how it went, with
 // the GIFs left in tests/e2e/out/. Nothing leaves this machine:
 //   node tests/e2e/footage.mjs [chrome | firefox | safari | ios | ios=<udid>] <path>
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openBrowser } from './browsers.mjs';
@@ -13,6 +13,7 @@ const KB = 1024;
 
 const [spec = 'chrome', path] = process.argv.slice(2);
 if (!path) throw new Error('Usage: footage.mjs <browser> <path to a video>');
+if (!statSync(path, { throwIfNoEntry: false })?.isFile()) throw new Error(`No video at ${path}`);
 
 function print(report) {
     console.log(report.userAgent);
@@ -45,8 +46,8 @@ try {
     console.error(error.message);
     const progressPath = join(OUT, `${name}-progress.json`);
     if (existsSync(progressPath)) print(JSON.parse(readFileSync(progressPath, 'utf8')));
-    process.exitCode = 1;
 } finally {
+    process.exitCode = passed ? 0 : 1;
     await server.answer(name, passed);
     closeBrowser();
     server.close();

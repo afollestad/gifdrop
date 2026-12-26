@@ -9,17 +9,10 @@ import { loadVideo, releaseVideo, resumeBlockedLoad, VideoLoadError } from '/scr
 import { readAlphaBarcode, readBarcode } from '/tests/barcode.js';
 import { CAPTURE_CASES, REJECTED_FILES } from '/tests/e2e/capture-cases.js';
 import { finishReport } from '/tests/e2e/finish.js';
+import { loadFixture, mayGoWithout } from '/tests/e2e/fixture.js';
 
 const reportName = new URLSearchParams(location.search).get('report') ?? 'capture';
-const UNSUPPORTED_REASONS = new Set(['undecodable', 'timeout']);
-
-// Object URLs from a File, as the app gets from a drop or the file picker, since
-// browsers can load those differently from a video on a server.
-async function fixtureUrl(src) {
-    const response = await fetch(`/tests/fixtures/${src}`);
-    const blob = await response.blob();
-    return URL.createObjectURL(new File([blob], src, { type: blob.type }));
-}
+const browser = reportName.split('-')[1];
 const frameAt30 = (t) => Math.floor(t * 30);
 
 const MISSES_KEPT = 5;
@@ -142,7 +135,7 @@ async function loadWithRefusedPlay(video, url) {
 }
 
 async function runCase(testCase) {
-    const url = await fixtureUrl(testCase.src);
+    let url = null;
     const video = makeVideo();
     const preview = testCase.withPreview ? makeVideo() : null;
     const result = { name: testCase.name };
@@ -152,6 +145,7 @@ async function runCase(testCase) {
     if (testCase.noFrameCallback) video.requestVideoFrameCallback = undefined;
     const refusals = testCase.refuseAcceleratedReads ? refuseAcceleratedReads() : null;
     try {
+        url = URL.createObjectURL(await loadFixture(testCase.src));
         const source = await (testCase.refusePlay ? loadWithRefusedPlay(video, url) : loadVideo(video, url));
         const { videoWidth, videoHeight } = source;
         result.size = [videoWidth, videoHeight];
@@ -161,7 +155,8 @@ async function runCase(testCase) {
 
         // Checked first where it decides whether the frames mean anything, and after
         // capturing otherwise, so the first capture still follows a fresh load.
-        if (testCase.mayNotSeek || testCase.mustNotSeek) {
+        const mayNotSeek = testCase.mayNotSeekIn?.includes(browser);
+        if (mayNotSeek || testCase.mustNotSeek) {
             const reachable = await canSeekNearEnd(video, { onMiss });
             if (!reachable) {
                 result.status = 'flagged';
@@ -196,9 +191,7 @@ async function runCase(testCase) {
         let frames = captured.count;
         if (testCase.rerun) frames += (await captureAll(video, testCase, makeGrabber(), wrong, readAgain)).count;
 
-        // Some opaque frames among transparent ones are wrong, where all of them is a format
-        // whose alpha this browser doesn't decode.
-        const alphaDropped = captured.opaque > 0 && captured.opaque === frames;
+        const alphaDropped = Boolean(testCase.opaqueIn?.includes(browser)) && captured.opaque > 0 && captured.opaque === frames;
         if (captured.opaque > 0 && !alphaDropped) wrong.push({ opaqueFrames: captured.opaque });
 
         result.frames = frames;
@@ -206,7 +199,13 @@ async function runCase(testCase) {
         result.wrongSample = wrong.slice(0, 8);
         result.capturedPerSecond = Number((grabber.stats.frames / (elapsed / 1000)).toFixed(1));
         result.stats = grabber.stats;
-        const flaggedWrongly = !testCase.mayNotSeek && !testCase.mayWarn && !(await canSeekNearEnd(video, { onMiss }));
+        let flaggedWrongly = false;
+        if (!mayNotSeek && !testCase.mayWarn) {
+            // The app checks with the first frame showing. If the last capture left the frame this
+            // looks for showing, no new one would come.
+            await grabber.grab(0);
+            flaggedWrongly = !(await canSeekNearEnd(video, { onMiss }));
+        }
         if (flaggedWrongly) result.error = 'Flagged as not readable to the end';
         if (longMiss) result.error = 'Waited for a new frame that never came';
         const unrefused = refusals?.count === 0;
@@ -215,8 +214,7 @@ async function runCase(testCase) {
         const ok = wrong.length === 0 && sizeOk && !flaggedWrongly && !longMiss && !unrefused;
         result.status = ok && alphaDropped ? 'unsupported' : ok ? 'pass' : 'FAIL';
     } catch (error) {
-        const unsupported = testCase.optionalCodec && error instanceof VideoLoadError && UNSUPPORTED_REASONS.has(error.reason);
-        result.status = unsupported ? 'unsupported' : 'ERROR';
+        result.status = mayGoWithout(testCase, error, browser) ? 'unsupported' : 'ERROR';
         result.error = String(error);
     } finally {
         refusals?.restore();
@@ -232,9 +230,10 @@ async function runCase(testCase) {
 }
 
 async function checkRejected({ name, src }) {
-    const url = await fixtureUrl(src);
+    let url = null;
     const video = makeVideo();
     try {
+        url = URL.createObjectURL(await loadFixture(src));
         await loadVideo(video, url);
         return { name, status: 'FAIL', error: 'Loaded as if playable' };
     } catch (error) {

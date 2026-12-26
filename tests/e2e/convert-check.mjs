@@ -130,12 +130,13 @@ function checkResult(result, readGif) {
         if (gif.frames.length !== outputFrameCount(frames, 'boomerang')) problems.push(`boomerang has ${gif.frames.length} frames`);
     }
     if (result.estimate) checkEstimate(result, problems);
+    const alphaDropped = result.alpha && !result.transparent;
+    if (alphaDropped && !result.mayBeOpaque) problems.push('came out opaque');
 
     const ffmpegProblem = checkWithFfmpeg(bytes);
     if (ffmpegProblem) problems.push(ffmpegProblem);
 
-    // A browser that decodes a format's color but not its alpha still makes the opaque GIF.
-    if (problems.length === 0 && result.alpha && !result.transparent) {
+    if (problems.length === 0 && alphaDropped) {
         return { ...result, status: 'unsupported', detail: `Alpha not decoded, otherwise ${describeSuccess(result, gif)}` };
     }
     if (problems.length === 0) return { ...result, detail: describeSuccess(result, gif) };

@@ -2,8 +2,10 @@
 // dropping files, using the controls and keyboard, and downloading the result. This
 // avoids browser-specific automation, so it runs alike in every browser.
 import { finishReport } from '/tests/e2e/finish.js';
+import { loadFixture } from '/tests/e2e/fixture.js';
 
 const reportName = new URLSearchParams(location.search).get('report') ?? 'ui';
+const browser = reportName.split('-')[1];
 const frame = document.getElementById('app');
 const results = [];
 
@@ -60,11 +62,6 @@ async function openApp() {
     const { document: doc } = frame.contentWindow;
     await until(() => doc.body.dataset.view === 'empty', 'the page to start');
     return { win: frame.contentWindow, doc, byId: (id) => doc.getElementById(id) };
-}
-
-async function fixture(name, type = 'video/mp4') {
-    const blob = await (await fetch(`/tests/fixtures/${name}`)).blob();
-    return new File([blob], name, { type });
 }
 
 // Built in the frame's own realm, since browsers reject a DataTransfer from another.
@@ -220,7 +217,7 @@ const TESTS = {
     },
 
     async 'picking a file opens it and offers the defaults'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         assert(app.byId('picker').hidden, 'picker hidden');
         assert(!app.byId('workspace').hidden, 'workspace visible');
@@ -233,12 +230,12 @@ const TESTS = {
     },
 
     async 'dropping a file opens it'(app) {
-        await drop(app, [await fixture('barcode.mp4')]);
+        await drop(app, [await loadFixture('barcode.mp4')]);
         await waitForEditing(app);
     },
 
     async 'the same file can be picked twice'(app) {
-        const file = await fixture('barcode.mp4');
+        const file = await loadFixture('barcode.mp4');
         pick(app, file);
         await waitForEditing(app);
         equal(app.byId('file-input').value, '', 'the input resets');
@@ -247,13 +244,13 @@ const TESTS = {
     },
 
     async 'a portrait video gets a sensible default size'(app) {
-        pick(app, await fixture('barcode-rotated.mp4'));
+        pick(app, await loadFixture('barcode-rotated.mp4'));
         await waitForEditing(app);
         equal(app.byId('size-output').textContent, '270 × 480', 'portrait default');
     },
 
     async 'rejects several files, wrong types and empty files, and says why'(app) {
-        await drop(app, [await fixture('barcode.mp4'), await fixture('barcode.webm', 'video/webm')]);
+        await drop(app, [await loadFixture('barcode.mp4'), await loadFixture('barcode.webm', 'video/webm')]);
         assert(!app.byId('error-panel').hidden, 'shows the error');
         assert(/one video at a time/.test(app.byId('error-message').textContent), 'names the problem');
         equal(app.doc.body.dataset.screen, 'empty', 'stays on the picker');
@@ -356,7 +353,7 @@ const TESTS = {
     },
 
     async 'a video with no length says so, or opens where the browser gives it one'(app) {
-        pick(app, await fixture('one-frame.webm', 'video/webm'));
+        pick(app, await loadFixture('one-frame.webm', 'video/webm'));
         // Outlasts the app's load timeout, which is what ends it in the iOS 26 simulator, since
         // that doesn't open VP9. Firefox can't seek so short a WebM, so gives up on its length.
         await until(() => ['editing', 'error'].includes(app.doc.body.dataset.screen), 'the editor or an error', 40000);
@@ -368,10 +365,11 @@ const TESTS = {
     },
 
     async 'the preview can go back to the start of a video whose first frame comes late'(app) {
-        pick(app, await fixture('barcode-late.webm'));
+        pick(app, await loadFixture('barcode-late.webm'));
         // The iOS Simulator on CI can't open VP9, and takes its time to say so.
         await until(() => ['editing', 'error'].includes(app.doc.body.dataset.screen), 'the outcome', 40000);
-        if (app.doc.body.dataset.screen === 'error') return;
+        if (browser === 'ios' && app.doc.body.dataset.screen === 'error') return;
+        equal(app.doc.body.dataset.screen, 'editing', 'the outcome');
         const preview = app.doc.querySelector('.stage-preview');
         const isAt = (time) => !preview.seeking && Math.abs(preview.currentTime - time) < .05;
         for (const time of [2, 0, 1]) {
@@ -392,7 +390,7 @@ const TESTS = {
     },
 
     async 'a file with no video track fails clearly and can be dismissed'(app) {
-        pick(app, await fixture('audio-only.m4a', 'video/mp4'));
+        pick(app, await loadFixture('audio-only.m4a', 'video/mp4'));
         await until(() => app.doc.body.dataset.screen === 'error', 'the error');
         assert(/no video/.test(app.byId('error-message').textContent), 'says why');
         equal(app.doc.activeElement.id, 'error-panel', 'focus moves to the error');
@@ -403,13 +401,13 @@ const TESTS = {
     },
 
     async 'a file the browser cannot read fails clearly'(app) {
-        pick(app, await fixture('truncated.mp4'));
+        pick(app, await loadFixture('truncated.mp4'));
         await until(() => app.doc.body.dataset.screen === 'error', 'the error');
         assert(/can't open/.test(app.byId('error-message').textContent), 'says why');
     },
 
     async 'trim handles stay apart and feed the text fields'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         const start = app.byId('trim-start');
         const end = app.byId('trim-end');
@@ -422,7 +420,7 @@ const TESTS = {
     },
 
     async 'the preview still follows the trim after a seek goes unreported'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         const preview = app.doc.querySelector('.stage-preview');
         await until(() => !preview.seeking, 'the preview to settle');
@@ -434,7 +432,7 @@ const TESTS = {
     },
 
     async 'the trimmed stretch can be dragged, keeping its length'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         // Long enough for touch handles, whose hit areas are wide, to leave some of it uncovered.
         setField(app, app.byId('trim-end-text'), '0:02.0');
@@ -483,7 +481,7 @@ const TESTS = {
     },
 
     async 'the preview loops at the end of the video, and its button follows it'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         const toggle = app.byId('play-toggle');
         const label = () => toggle.getAttribute('aria-label');
@@ -510,7 +508,7 @@ const TESTS = {
     },
 
     async 'trim times can be typed, and bad ones are rejected'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         setField(app, app.byId('trim-start-text'), '0:01.5');
         equal(Number(app.byId('trim-start').value), 1.5, 'typed start');
@@ -533,7 +531,7 @@ const TESTS = {
     },
 
     async 'choosing a shape shows the crop tools, which respond to the keyboard'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         assert(app.byId('crop-layer').hidden, 'no overlay until asked for');
         choose(app, 'aspect', '1');
@@ -557,7 +555,7 @@ const TESTS = {
     },
 
     async 'trim arrow keys move a useful distance, and hold off during a conversion'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         const start = app.byId('trim-start');
         press(app, start, 'ArrowRight');
@@ -572,7 +570,7 @@ const TESTS = {
     },
 
     async 'trim arrow keys move just as far in a long video'(app) {
-        pick(app, await fixture('hour.mp4'));
+        pick(app, await loadFixture('hour.mp4'));
         await waitForEditing(app);
         const start = app.byId('trim-start');
         for (let i = 0; i < 10; i++) press(app, start, 'ArrowRight');
@@ -590,7 +588,7 @@ const TESTS = {
     },
 
     async 'a crop can be dragged with a pointer'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', 'free');
         const box = app.byId('crop-box');
@@ -612,7 +610,7 @@ const TESTS = {
         const frameWidth = frame.style.width;
         frame.style.width = '390px';
         try {
-            pick(app, await fixture('barcode.mp4'));
+            pick(app, await loadFixture('barcode.mp4'));
             await waitForEditing(app);
             choose(app, 'aspect', 'free');
             const box = app.byId('crop-box');
@@ -646,7 +644,7 @@ const TESTS = {
     },
 
     async 'an escape during a drag puts the crop back'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', 'free');
         const box = app.byId('crop-box');
@@ -662,7 +660,7 @@ const TESTS = {
     },
 
     async 'a drag still going when a conversion starts changes nothing'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', 'free');
         setField(app, app.byId('trim-end-text'), '0:02.0');
@@ -687,7 +685,7 @@ const TESTS = {
     },
 
     async 'typed crop numbers are fitted to the video'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', 'free');
         setField(app, app.byId('crop-width'), '100');
@@ -697,7 +695,7 @@ const TESTS = {
     },
 
     async 'settings over the limit say why and block converting'(app) {
-        pick(app, await fixture('barcode-longgop.mp4'));
+        pick(app, await loadFixture('barcode-longgop.mp4'));
         await waitForEditing(app);
         setField(app, app.byId('trim-end-text'), '0:20');
         const fps = app.byId('fps-select');
@@ -714,7 +712,7 @@ const TESTS = {
     },
 
     async 'converting shows progress, then the finished GIF to download'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'converting', 'the conversion to start');
@@ -748,7 +746,7 @@ const TESTS = {
         let preview = null;
         for (const [i, [name, type]] of tries.entries()) {
             if (i > 0) app = await openApp();
-            pick(app, await fixture(name, type));
+            pick(app, await loadFixture(name, type));
             const screen = () => app.doc.body.dataset.screen;
             await until(() => screen() === 'editing' || screen() === 'error', 'the editor or an error', 40000);
             if (screen() === 'error') continue;
@@ -770,7 +768,7 @@ const TESTS = {
     },
 
     async 'the GIF can be paused and replayed'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
@@ -792,7 +790,7 @@ const TESTS = {
     },
 
     async 'adjusting returns to the same video and settings, without picking it again'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'loop', 'boomerang');
         app.byId('convert-button').click();
@@ -807,7 +805,7 @@ const TESTS = {
     },
 
     async 'cancelling returns to editing, ready to go again'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'converting', 'the conversion');
@@ -822,11 +820,11 @@ const TESTS = {
     },
 
     async 'a drop during a conversion is turned away, and the job carries on'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'converting', 'the conversion');
-        await drop(app, [await fixture('barcode.webm', 'video/webm')]);
+        await drop(app, [await loadFixture('barcode.webm', 'video/webm')]);
         assert(/Finish or cancel/.test(app.byId('error-message').textContent), 'says why');
         equal(app.doc.body.dataset.screen, 'converting', 'still converting');
         await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
@@ -834,12 +832,12 @@ const TESTS = {
     },
 
     async 'replacing a file clears the old crop and keeps the page working'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', '1');
         const box = app.byId('crop-box');
         const drag = grab(app, box, box.querySelector('[data-handle="nw"]'));
-        pick(app, await fixture('barcode-rotated.mp4'));
+        pick(app, await loadFixture('barcode-rotated.mp4'));
         await pause(0);
         assert(app.byId('crop-layer').hidden, 'the old crop goes straight away');
         press(app, box, 'ArrowRight');
@@ -852,7 +850,7 @@ const TESTS = {
     },
 
     async 'converting again from a failed conversion shows its progress and result'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         const RealWorker = app.win.Worker;
         app.win.Worker = class extends RealWorker {
@@ -875,7 +873,7 @@ const TESTS = {
     },
 
     async 'damage in one part of a video leaves the rest usable'(app) {
-        pick(app, await fixture('barcode-damaged.mp4'));
+        pick(app, await loadFixture('barcode-damaged.mp4'));
         await waitForEditing(app);
         const { dataset } = app.doc.body;
         const convertTo = async (end) => {
@@ -931,7 +929,7 @@ const TESTS = {
 
     async 'the time left ignores the wait for an earlier check of the video'(app) {
         // Checking that this one plays to its end takes seconds, since it doesn't.
-        pick(app, await fixture('barcode-cutoff.mp4'));
+        pick(app, await loadFixture('barcode-cutoff.mp4'));
         await waitForEditing(app);
         const detail = app.byId('progress-detail');
         let first = null;
@@ -946,7 +944,7 @@ const TESTS = {
     },
 
     async 'quick cancels and restarts leave only the latest job in charge'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await pause(30);
@@ -963,7 +961,7 @@ const TESTS = {
         const { width } = frame.style;
         try {
             frame.style.width = '375px';
-            pick(app, await fixture('barcode.mp4'));
+            pick(app, await loadFixture('barcode.mp4'));
             await waitForEditing(app);
             const scrollDown = () => {
                 app.win.scrollTo({ top: app.doc.documentElement.scrollHeight, behavior: 'instant' });
@@ -1002,9 +1000,9 @@ const TESTS = {
     },
 
     async 'a new video replaces one already open'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
-        pick(app, await fixture('barcode-rotated.mp4'));
+        pick(app, await loadFixture('barcode-rotated.mp4'));
         await until(() => app.byId('size-output').textContent === '270 × 480', 'the new video');
         equal(app.doc.body.dataset.screen, 'editing', 'editing it');
     },
@@ -1024,7 +1022,7 @@ const TESTS = {
     },
 
     async 'every control has a name'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         choose(app, 'aspect', 'free');
         const unnamed = [...app.doc.querySelectorAll('button, input, select, a[href]')].filter((element) => {
@@ -1037,7 +1035,7 @@ const TESTS = {
 
     async 'nothing goes over the network once the page has loaded, other than page files'(app) {
         const entriesBefore = app.win.performance.getEntriesByType('resource').length;
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
@@ -1058,7 +1056,7 @@ const TESTS = {
         frame.style.width = '390px';
         frame.style.height = `${Math.min(480, innerHeight)}px`;
         try {
-            pick(app, await fixture('barcode.mp4'));
+            pick(app, await loadFixture('barcode.mp4'));
             await waitForEditing(app);
             const bar = app.byId('action-bar');
             const backdrop = app.byId('action-backdrop');
@@ -1119,7 +1117,7 @@ const TESTS = {
     // Text is enlarged once the video is open, since Chrome kept a container query's old
     // answer when the root font size changed on the empty screen.
     async 'the collapsed title stays clear of the header, however large the text'(app) {
-        pick(app, await fixture('barcode.mp4'));
+        pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         await checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100], [600, 175]]);
     },

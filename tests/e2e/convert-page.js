@@ -6,12 +6,13 @@ import { fullCrop } from '/scripts/app/crop-math.js';
 import { estimate } from '/scripts/app/estimator.js';
 import { planFrames, outputSize } from '/scripts/app/plan.js';
 import { SIZE_LIMITS } from '/scripts/app/limits.js';
-import { loadVideo, releaseVideo, VideoLoadError } from '/scripts/app/video-source.js';
+import { loadVideo, releaseVideo } from '/scripts/app/video-source.js';
 import { CONVERT_CASES } from '/tests/e2e/convert-cases.js';
 import { finishReport } from '/tests/e2e/finish.js';
+import { loadFixture, mayGoWithout } from '/tests/e2e/fixture.js';
 
 const reportName = new URLSearchParams(location.search).get('report') ?? 'convert';
-const UNSUPPORTED_REASONS = new Set(['undecodable', 'timeout']);
+const browser = reportName.split('-')[1];
 
 function log(line) {
     document.getElementById('log').textContent += `${line}\n`;
@@ -22,9 +23,7 @@ async function post(name, ext, body) {
 }
 
 async function openFixture(src) {
-    const response = await fetch(`/tests/fixtures/${src}`);
-    const blob = await response.blob();
-    const url = URL.createObjectURL(new File([blob], src, { type: blob.type }));
+    const url = URL.createObjectURL(await loadFixture(src));
     const video = document.createElement('video');
     document.getElementById('stage').append(video);
     return {
@@ -57,9 +56,11 @@ function settingsFor(testCase, source) {
 }
 
 async function runCase(testCase, index) {
-    const result = { name: testCase.name, index, noBarcode: Boolean(testCase.noBarcode), axis: testCase.axis, alpha: Boolean(testCase.alpha), expectFrames: testCase.expectFrames, expectExact: testCase.expectExact };
-    const { video, url, close } = await openFixture(testCase.src ?? 'barcode.mp4');
+    const result = { name: testCase.name, index, noBarcode: Boolean(testCase.noBarcode), axis: testCase.axis, alpha: Boolean(testCase.alpha), mayBeOpaque: testCase.opaqueIn?.includes(browser), expectFrames: testCase.expectFrames, expectExact: testCase.expectExact };
+    let opened = null;
     try {
+        opened = await openFixture(testCase.src ?? 'barcode.mp4');
+        const { video, url } = opened;
         const source = await loadVideo(video, url);
         const settings = settingsFor(testCase, source);
         const { plan, size, crop, quality, loop } = settings;
@@ -89,11 +90,10 @@ async function runCase(testCase, index) {
         await post(`${reportName}-${index}`, 'gif', output.blob);
         result.status = 'pass';
     } catch (error) {
-        const unsupported = testCase.optionalCodec && error instanceof VideoLoadError && UNSUPPORTED_REASONS.has(error.reason);
-        result.status = unsupported ? 'unsupported' : 'ERROR';
+        result.status = mayGoWithout(testCase, error, browser) ? 'unsupported' : 'ERROR';
         result.error = String(error);
     } finally {
-        close();
+        opened?.close();
     }
     return result;
 }
@@ -102,8 +102,10 @@ async function runCase(testCase, index) {
 // was left in a bad state.
 async function checkCancelling() {
     const result = { name: 'cancelled partway', skipCheck: true };
-    const { video, url, close } = await openFixture('barcode.mp4');
+    let opened = null;
     try {
+        opened = await openFixture('barcode.mp4');
+        const { video, url } = opened;
         const source = await loadVideo(video, url);
         const { plan, size, crop, quality, loop } = settingsFor({}, source);
         const controller = new AbortController();
@@ -134,7 +136,7 @@ async function checkCancelling() {
         result.status = 'ERROR';
         result.error = String(error);
     } finally {
-        close();
+        opened?.close();
     }
     return result;
 }
@@ -142,8 +144,10 @@ async function checkCancelling() {
 // Starting with a signal that's already aborted shouldn't do any work.
 async function checkAlreadyCancelled() {
     const result = { name: 'cancelled before starting', skipCheck: true };
-    const { video, url, close } = await openFixture('barcode.mp4');
+    let opened = null;
     try {
+        opened = await openFixture('barcode.mp4');
+        const { video, url } = opened;
         const source = await loadVideo(video, url);
         const { plan, size, crop, quality, loop } = settingsFor({}, source);
         const controller = new AbortController();
@@ -157,8 +161,11 @@ async function checkAlreadyCancelled() {
         }
         result.status = errorName === 'AbortError' && steps === 0 ? 'pass' : 'FAIL';
         result.detail = `${errorName}, ${steps} steps`;
+    } catch (error) {
+        result.status = 'ERROR';
+        result.error = String(error);
     } finally {
-        close();
+        opened?.close();
     }
     return result;
 }
