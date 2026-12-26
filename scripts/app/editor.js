@@ -280,6 +280,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
 
     async function startConversion() {
         cancelEstimate();
+        controls.showNoEstimate();
         pausePreview();
         editable = false;
         const owner = session;

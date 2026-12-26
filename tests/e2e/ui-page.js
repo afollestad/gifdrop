@@ -743,9 +743,12 @@ const TESTS = {
                 queueMicrotask(() => this.onerror?.({ message: 'Forced', preventDefault() {} }));
             }
         };
+        await until(() => app.byId('estimate').hasAttribute('aria-busy'), 'an estimate to be underway');
         app.byId('convert-button').click();
         await until(() => app.doc.body.dataset.screen === 'error', 'the failure');
         assert(!app.byId('error-panel').hidden, 'says so');
+        assert(!app.byId('estimate').hasAttribute('aria-busy'), 'the abandoned estimate is no longer underway');
+        equal(app.byId('estimate-value').textContent.trim(), '', 'and says nothing');
         app.win.Worker = RealWorker;
         app.byId('convert-button').click();
         equal(app.doc.body.dataset.screen, 'converting', 'shows the conversion');
