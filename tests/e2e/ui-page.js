@@ -140,6 +140,19 @@ function press({ win }, target, key, options = {}) {
     target.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
 }
 
+// Starts dragging `element` from `target` inside it, and returns what sends the pointer's
+// next events, by how far it has moved.
+function grab({ win }, element, target = element) {
+    const { left, top } = element.getBoundingClientRect();
+    const fire = (type, moved) => target.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, clientX: left + moved, clientY: top + moved, button: 0, pointerId: 1, pointerType: 'touch' }));
+    // Real pointer capture needs a real pointer.
+    element.setPointerCapture = () => {};
+    element.hasPointerCapture = () => false;
+    fire('pointerdown', 0);
+    fire('pointermove', 60);
+    return fire;
+}
+
 async function downloadBytes({ byId }) {
     const response = await fetch(byId('download-link').href);
     return response.blob();
@@ -530,6 +543,31 @@ const TESTS = {
         equal(app.byId('crop-width').value, '640', 'restored');
     },
 
+    async 'a drag still going when a conversion starts changes nothing'(app) {
+        pick(app, await fixture('barcode.mp4'));
+        await waitForEditing(app);
+        choose(app, 'aspect', 'free');
+        setField(app, app.byId('trim-end-text'), '0:02.0');
+        await waitForEstimate(app);
+
+        const box = app.byId('crop-box');
+        const dragCrop = grab(app, box, box.querySelector('[data-handle="nw"]'));
+        const dragTrim = grab(app, app.byId('trim-selection'));
+
+        app.byId('convert-button').click();
+        equal(app.doc.body.dataset.screen, 'converting', 'screen');
+        dragTrim('pointerup', 60);
+        equal(app.byId('trim-start-text').value, '0:00.0', 'the trim stays');
+        setRange(app, app.byId('size-range'), 100);
+        equal(app.byId('size-output').textContent, '480 × 270', 'the size stays');
+        equal(app.byId('size-range').value, '480', 'and its slider is put back');
+
+        await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
+        dragCrop('pointerup', 60);
+        equal(app.byId('crop-width').value, '640', 'the crop stays');
+        assert(!app.byId('estimate').hasAttribute('aria-busy'), 'no estimate starts over the result');
+    },
+
     async 'typed crop numbers are fitted to the video'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
@@ -682,11 +720,15 @@ const TESTS = {
         await waitForEditing(app);
         choose(app, 'aspect', '1');
         const box = app.byId('crop-box');
+        const drag = grab(app, box, box.querySelector('[data-handle="nw"]'));
         pick(app, await fixture('barcode-rotated.mp4'));
         await pause(0);
         assert(app.byId('crop-layer').hidden, 'the old crop goes straight away');
         press(app, box, 'ArrowRight');
         await until(() => app.byId('size-output').textContent === '270 × 480', 'the new video');
+        drag('pointermove', 90);
+        drag('pointerup', 90);
+        equal(app.byId('size-output').textContent, '270 × 480', 'a drag from the old video has no say');
         equal(app.doc.querySelector('input[name="aspect"]:checked').value, 'original', 'starts over');
         equal(app.doc.querySelectorAll('video').length, 2, 'the old elements are gone');
     },

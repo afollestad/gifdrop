@@ -76,10 +76,8 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
         });
     }
 
-    // A conversion can start mid-drag from the keyboard or a second finger, and makes the
-    // section inert, which only stops new events.
     function slideTo(time) {
-        if (time !== start && !track.closest('[inert]')) onSlide(time);
+        if (time !== start) onSlide(time);
     }
 
     function endSlide(time) {

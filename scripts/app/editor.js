@@ -29,6 +29,18 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
     let wantsPlaying = false;
     let lastAnnouncedError = null;
 
+    // Off until a video is open, and from starting a conversion until editing again. The
+    // controls are inert or hidden then, but that doesn't stop a drag already underway, such
+    // as one finger's while another taps Convert.
+    let editable = false;
+
+    function whileEditable(change, putBack) {
+        return (...args) => {
+            if (editable) change(...args);
+            else if (settings) putBack();
+        };
+    }
+
     const trim = createTrim({
         track: els.trimTrack,
         selection: els.trimSelection,
@@ -37,22 +49,22 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         startText: els.trimStartText,
         endText: els.trimEndText,
         length: els.trimLength,
-        onChange: (trimStart, trimEnd, moved) => {
+        onChange: whileEditable((trimStart, trimEnd, moved) => {
             pausePreview();
             settings = clampTrim({ ...settings, trimStart, trimEnd }, session.preview.duration, moved);
-            trim.setRange(settings.trimStart, settings.trimEnd);
+            renderTrim();
             session.seekPreview(moved === 'start' ? settings.trimStart : settings.trimEnd);
             refresh();
-        },
-        onSlide: (trimStart) => {
+        }, renderTrim),
+        onSlide: whileEditable((trimStart) => {
             const moved = slideTrim(settings, trimStart, session.preview.duration);
             if (moved.trimStart === settings.trimStart) return;
             pausePreview();
             settings = moved;
-            trim.setRange(settings.trimStart, settings.trimEnd);
+            renderTrim();
             session.seekPreview(settings.trimStart);
             refresh();
-        },
+        }, renderTrim),
     });
 
     const crop = createCrop({
@@ -62,30 +74,27 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         fieldset: els.cropFieldset,
         announcer: els.cropAnnouncer,
         aspectGroup: els.aspectOptions,
-        // A drag can end after its video has been replaced, with nothing left to crop.
-        onCrop: (next) => {
-            if (!settings) return;
+        onCrop: whileEditable((next) => {
             settings = withCrop(settings, next, videoSize());
             renderCrop();
             refresh();
-        },
-        onAspect: (aspect) => {
-            if (!settings) return;
+        }, renderCrop),
+        onAspect: whileEditable((aspect) => {
             settings = withAspect(settings, aspect, videoSize());
             renderCrop();
             refresh();
-        },
+        }, renderCrop),
     });
 
     const controls = createControls({
         els: els.controls,
-        onChange: ({ width, ...change }) => {
+        onChange: whileEditable(({ width, ...change }) => {
             const changed = width === undefined ? settings : withOutputWidth(settings, width);
             settings = clampTrim({ ...changed, ...change }, session.preview.duration, 'end');
             session.preview.playbackRate = settings.speed;
-            trim.setRange(settings.trimStart, settings.trimEnd);
+            renderTrim();
             refresh();
-        },
+        }, render),
         onConvert: () => startConversion(),
     });
 
@@ -93,6 +102,10 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
 
     function videoSize() {
         return { videoWidth: session.preview.videoWidth, videoHeight: session.preview.videoHeight };
+    }
+
+    function renderTrim() {
+        trim.setRange(settings.trimStart, settings.trimEnd);
     }
 
     function renderCrop() {
@@ -230,7 +243,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         notices = owner.isHdr ? [HDR_NOTICE] : [];
         lastEstimate = null;
         trim.setDuration(video.duration);
-        trim.setRange(settings.trimStart, settings.trimEnd);
+        renderTrim();
         crop.setVideoSize(video.videoWidth, video.videoHeight);
         video.currentTime = 0;
         renderCrop();
@@ -238,6 +251,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         els.unblockPanel.hidden = true;
         // Before leaving the loading screen, since a failure can't be reported after it.
         refresh();
+        editable = true;
         dispatch('loaded');
 
         owner.firstFrameHasTransparency().then((transparent) => {
@@ -260,12 +274,14 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         session?.close();
         session = null;
         settings = null;
+        editable = false;
         lastAnnouncedError = null;
     }
 
     async function startConversion() {
         cancelEstimate();
         pausePreview();
+        editable = false;
         const owner = session;
         const { plan, size } = deriveOutput(settings);
         const { crop: cropRect, quality, loop } = settings;
@@ -325,6 +341,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         } catch (error) {
             if (!isCurrent()) return;
             conversion = null;
+            editable = true;
             console.error('Conversion failed', error);
             dispatch('convertFailed', { message: convertErrorMessage(error) });
         }
@@ -379,11 +396,13 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         cancel() {
             conversion?.abort();
             conversion = null;
+            editable = true;
             dispatch('cancel');
             refresh();
         },
 
         adjust() {
+            editable = true;
             dispatch('adjust');
             refresh();
         },

@@ -139,6 +139,8 @@ export function createCrop({ layer, box, fields, fieldset, announcer, aspectGrou
         setVideoSize(width, height) {
             videoWidth = width;
             videoHeight = height;
+            drag = null;
+            box.classList.remove('is-dragging');
         },
         // `aspectValue` is 'original', 'free' or a ratio string. `aspectRatio` is that
         // ratio as a number, or null when free.
