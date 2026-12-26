@@ -82,6 +82,7 @@ async function runCase(testCase, index) {
         result.blobBytes = output.blob.size;
         result.blobType = output.blob.type;
         result.frames = output.frames;
+        result.plays = output.seconds;
         result.transparent = output.transparent;
         result.progress = lastProgress;
         result.stats = output.stats;

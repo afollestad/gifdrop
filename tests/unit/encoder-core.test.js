@@ -61,6 +61,21 @@ test('frameSizes counts a repeated frame as free', () => {
     assert.equal(frameSizes.reduce((total, size) => total + size, 0) + TRAILER_BYTES, bytes);
 });
 
+test('seconds is how long the GIF plays, with repeats merged and a return trip that skips the ends', () => {
+    const cases = [
+        { levels: [0, 80, 160], loop: 'forever', seconds: 0.15 },
+        { levels: [0, 80, 160, 240], loop: 'boomerang', seconds: 0.3 },
+        { levels: [50, 50, 50], loop: 'boomerang', seconds: 0.15 },
+        { levels: [50, 50, 200, 100], loop: 'boomerang', seconds: 0.25 },
+    ];
+    for (const { levels, loop, seconds } of cases) {
+        const result = encode(levels, { ...CONFIG, loop });
+        const played = parseGif(join(result.chunks)).frames.reduce((total, { delay }) => total + delay, 0) / 100;
+        assert.equal(result.seconds, seconds, `${loop} ${levels}`);
+        assert.equal(played, seconds, `${loop} ${levels}, as written`);
+    }
+});
+
 test('a sample can be smaller than the output', () => {
     const job = new EncoderJob(CONFIG);
     job.addSample(new Uint8ClampedArray(4 * 4).fill(200), 2, 2);

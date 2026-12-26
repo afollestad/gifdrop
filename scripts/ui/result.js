@@ -70,7 +70,7 @@ export function createResult({ els, prefersReducedMotion }) {
     return {
         // `output` is what convert() returned. Resolves once the picture is decoded, so
         // the screen changes with the GIF already showing.
-        async show(output, { sourceName, seconds }) {
+        async show(output, sourceName) {
             revoke();
             blob = output.blob;
             url = URL.createObjectURL(blob);
@@ -79,7 +79,7 @@ export function createResult({ els, prefersReducedMotion }) {
             els.size.textContent = formatBytes(output.bytes);
             els.dimensions.textContent = `${output.width} × ${output.height}`;
             els.frames.textContent = String(output.frames);
-            els.length.textContent = formatTime(seconds);
+            els.length.textContent = formatTime(output.seconds);
             els.image.width = output.width;
             els.image.height = output.height;
             shownSize = { width: output.width, height: output.height };

@@ -38,6 +38,7 @@ export class GifWriter {
     #chunks = [];
     #framesWritten = 0;
     #bytesWritten = 0;
+    #hundredths = 0;
 
     // The newest frame waits here in case the next is identical and just extends it,
     // and until the next says how to dispose of it. Its slot in `frameSizes` is null
@@ -75,6 +76,11 @@ export class GifWriter {
 
     get bytesWritten() {
         return this.#bytesWritten;
+    }
+
+    // How long one pass of what's been written plays.
+    get seconds() {
+        return this.#hundredths / 100;
     }
 
     // What each frame added with addFrame cost, the first including the header and
@@ -164,6 +170,7 @@ export class GifWriter {
 
     #write(indices, delay, dispose) {
         const first = this.#framesWritten === 0;
+        const written = Math.min(delay, MAX_DELAY);
         this.#encoder.writeFrame(indices, this.#width, this.#height, {
             first,
             palette: first ? this.#palette : null,
@@ -173,9 +180,10 @@ export class GifWriter {
             transparentIndex: TRANSPARENT_INDEX,
             dispose,
             // gifenc takes milliseconds and rounds to the hundredths the format holds.
-            delay: Math.min(delay, MAX_DELAY) * 10,
+            delay: written * 10,
         });
         this.#framesWritten++;
+        this.#hundredths += written;
         this.#takeChunk();
         if (this.#bytesWritten > this.#maxBytes) throw new OutputTooLargeError(this.#maxBytes);
     }

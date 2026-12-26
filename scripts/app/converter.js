@@ -32,7 +32,8 @@ export async function samplePalette({ video, encoder, times, crop, size, signal,
 }
 
 // `plan` is from planFrames. `onProgress` gets `done` and `total` steps and the bytes
-// written so far. Resolves with the GIF and whether it shows any `transparent` pixels.
+// written so far. Resolves with the GIF, the `seconds` one pass of it plays, and whether
+// it shows any `transparent` pixels.
 // Rejects with an AbortError if `signal` aborts, or EncoderError, SeekStalledError or
 // VideoDecodeError otherwise.
 export async function convert({ video, plan, crop, size, quality, loop, signal, onProgress, onPaused, onResumed }) {
@@ -60,8 +61,8 @@ export async function convert({ video, plan, crop, size, quality, loop, signal, 
         }
 
         const result = await encoder.finish();
-        const { blob, frames, bytes, transparent } = result;
-        return { blob, frames, bytes, transparent, width: size.width, height: size.height, stats: grabber.stats };
+        const { blob, frames, bytes, seconds, transparent } = result;
+        return { blob, frames, bytes, seconds, transparent, width: size.width, height: size.height, stats: grabber.stats };
     } finally {
         signal?.removeEventListener('abort', onAbort);
         encoder.terminate();

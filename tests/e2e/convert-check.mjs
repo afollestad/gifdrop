@@ -114,6 +114,8 @@ function checkResult(result, readGif) {
     const problems = [];
 
     if (bytes.length !== result.bytes) problems.push(`${bytes.length} bytes, reported ${result.bytes}`);
+    const plays = gif.frames.reduce((total, { delay }) => total + delay, 0) / 100;
+    if (result.plays !== plays) problems.push(`plays ${plays}s, reported ${result.plays}`);
     if (result.blobType !== 'image/gif') problems.push(`blob type ${result.blobType}`);
     if (result.progress?.done !== result.progress?.total) problems.push('progress ended early');
     if (result.progress?.bytes > result.bytes) problems.push('progress overstated the bytes');

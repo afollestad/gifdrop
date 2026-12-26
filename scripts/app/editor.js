@@ -10,7 +10,7 @@ import { convert } from './converter.js';
 import { estimate } from './estimator.js';
 import { formatBytes, formatTime } from './format.js';
 import { convertErrorMessage, HDR_NOTICE, HIDDEN_TAB_MESSAGE, loadErrorMessage, UNREADABLE_END_NOTICE } from './messages.js';
-import { aspectNumber, clampTrim, deriveOutput, initialSettings, playbackSeconds, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from './settings.js';
+import { aspectNumber, clampTrim, deriveOutput, initialSettings, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from './settings.js';
 import { VideoSession } from './video-session.js';
 
 const ESTIMATE_DELAY_MS = 500;
@@ -318,7 +318,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
             });
             if (!isCurrent()) return;
             if (output.transparent) showTransparency(owner);
-            await result.show(output, { sourceName: owner.file.name, seconds: playbackSeconds(plan, loop) });
+            await result.show(output, owner.file.name);
             if (!isCurrent()) return;
             conversion = null;
             dispatch('converted');

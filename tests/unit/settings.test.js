@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aspectNumber, clampTrim, deriveOutput, initialSettings, playbackSeconds, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from '../../scripts/app/settings.js';
-import { planFrames } from '../../scripts/app/plan.js';
+import { aspectNumber, clampTrim, deriveOutput, initialSettings, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from '../../scripts/app/settings.js';
 
 const LANDSCAPE = { videoWidth: 1920, videoHeight: 1080, duration: 20 };
 const PORTRAIT = { videoWidth: 720, videoHeight: 1280, duration: 20 };
@@ -146,10 +145,4 @@ test('deriveOutput reports limits, using the estimate once there is one', () => 
     assert.equal(deriveOutput(long).errors.length, 1);
     const big = deriveOutput(initialSettings(LANDSCAPE), { estimateUpperBytes: 20 * 1024 * 1024 });
     assert.match(big.warnings[0], /very large/);
-});
-
-test('playbackSeconds counts a boomerang return trip', () => {
-    const plan = planFrames({ trimStart: 0, trimEnd: 1, fps: 10, speed: 1 });
-    assert.equal(playbackSeconds(plan, 'forever'), 1);
-    assert.equal(playbackSeconds(plan, 'boomerang'), 1.8);
 });

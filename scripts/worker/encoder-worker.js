@@ -27,8 +27,8 @@ const HANDLERS = {
         return { type: 'ack', bytes: job.bytesWritten };
     },
     finish() {
-        const { chunks, frameSizes, frames, bytes, transparent } = job.finish();
-        return { type: 'ack', blob: new Blob(chunks, { type: 'image/gif' }), frameSizes, frames, bytes, transparent };
+        const { chunks, ...summary } = job.finish();
+        return { type: 'ack', blob: new Blob(chunks, { type: 'image/gif' }), ...summary };
     },
 };
 

@@ -575,6 +575,7 @@ const TESTS = {
         equal(String.fromCharCode(...bytes.subarray(0, 6)), 'GIF89a', 'a real GIF');
         assert(/KB/.test(app.byId('result-size').textContent), 'shows the size');
         equal(app.byId('result-frames').textContent, '60', 'shows the frames');
+        equal(app.byId('result-length').textContent, '0:04.0', 'shows how long it plays');
         equal(app.byId('result-dimensions').textContent, '480 × 270', 'shows the dimensions');
         assert(!app.byId('result-figure').classList.contains('has-transparency'), 'no checkerboard behind an opaque GIF');
         assert(!app.doc.querySelector('.stage-preview').classList.contains('has-transparency'), 'no checkerboard behind an opaque video');

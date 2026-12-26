@@ -46,11 +46,17 @@ export class EncoderJob {
         this.#writer.addFrame(remapper.indices, remapper.composite, delay, changed, remapper.clears);
     }
 
-    // Returns the GIF as `chunks`, GifWriter's `frameSizes`, and whether it shows any
-    // transparency.
+    // Returns the GIF as `chunks`, and GifWriter's figures for it.
     finish() {
         const writer = this.#writer;
         const chunks = writer.finish();
-        return { chunks, frameSizes: writer.frameSizes, frames: writer.framesWritten, bytes: writer.bytesWritten, transparent: writer.transparent };
+        return {
+            chunks,
+            frameSizes: writer.frameSizes,
+            frames: writer.framesWritten,
+            bytes: writer.bytesWritten,
+            seconds: writer.seconds,
+            transparent: writer.transparent,
+        };
     }
 }

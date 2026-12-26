@@ -100,23 +100,12 @@ export function aspectNumber(aspect) {
     return Number.isFinite(ratio) ? ratio : null;
 }
 
-// Everything the settings imply: `plan` and `size` for the converter, how long the GIF
-// plays for, and any `errors` or `warnings`.
+// Everything the settings imply: `plan` and `size` for the converter, and any `errors` or
+// `warnings`.
 export function deriveOutput(settings, { estimateUpperBytes = 0 } = {}) {
     const { trimStart, trimEnd, fps, speed, loop, crop, width } = settings;
     const plan = planFrames({ trimStart, trimEnd, fps, speed });
     const size = outputSize(crop, width, SIZE_LIMITS);
     const { errors, warnings } = checkOutput({ ...size, frames: plan.times.length, fps, loop, estimateUpperBytes, start: startSize(crop) });
     return { plan, size, errors, warnings };
-}
-
-// How long the finished GIF plays, in seconds, in one pass.
-export function playbackSeconds(plan, loop) {
-    const { delays } = plan;
-    let hundredths = 0;
-    for (let i = 0; i < delays.length; i++) hundredths += delays[i];
-    if (loop === 'boomerang' && delays.length > 2) {
-        for (let i = 1; i < delays.length - 1; i++) hundredths += delays[i];
-    }
-    return hundredths / 100;
 }
