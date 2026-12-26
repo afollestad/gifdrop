@@ -1,9 +1,10 @@
-// Opens a URL in a browser on whichever OS this runs on, and returns a function
+// Opens a URL in a browser on whichever OS this runs on, and resolves with a function
 // that closes it. Set CHROME_PATH or FIREFOX_PATH to use a specific binary.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, loadavg, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const CHROME_PATHS = {
     darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
@@ -18,6 +19,9 @@ const FIREFOX_PATHS = {
 };
 
 const OPEN_URL_ATTEMPTS = 4;
+const SETTLED_LOAD_PER_CORE = 20;
+const SETTLE_CHECK_MS = 10 * 1000;
+const SETTLE_LIMIT_MS = 10 * 60 * 1000;
 
 const FIREFOX_PREFS = `
 user_pref("browser.shell.checkDefaultBrowser", false);
@@ -90,10 +94,29 @@ function simctl(...args) {
     if (run.status !== 0) throw new Error(`simctl ${args[0]} failed: ${run.stderr.trim()}`);
 }
 
-function openIosSimulator(url, requestedUdid) {
+function isBooted(udid) {
+    const { devices } = JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' }));
+    return Object.values(devices).flat().some((device) => device.udid === udid);
+}
+
+// Booting a simulator can keep a CI runner too busy for minutes to open or draw a page, and
+// some never settle (actions/runner-images#15553).
+async function waitToSettle() {
+    const load = () => Math.round(loadavg()[0]);
+    const began = Date.now();
+    console.log(`Waiting for the simulator to settle, with the load at ${load()}`);
+    while (load() / availableParallelism() > SETTLED_LOAD_PER_CORE && Date.now() - began < SETTLE_LIMIT_MS) {
+        await wait(SETTLE_CHECK_MS);
+    }
+    console.log(`Waited ${Math.round((Date.now() - began) / 1000)}s, and the load is now ${load()}`);
+}
+
+async function openIosSimulator(url, requestedUdid) {
     const udid = requestedUdid ?? findSimulator();
+    const wasBooted = isBooted(udid);
     // Boots it if needed, since an idle simulator can shut itself down.
     simctl('bootstatus', udid, '-b');
+    if (process.env.CI && !wasBooted) await waitToSettle();
     // A simulator that has only just booted can time out on this, as CI runners' do.
     for (let attempt = 1; ; attempt++) {
         try {
@@ -107,7 +130,7 @@ function openIosSimulator(url, requestedUdid) {
 }
 
 // `spec` is chrome, firefox, safari, ios, or ios=<simulator udid>.
-export function openBrowser(spec, url) {
+export async function openBrowser(spec, url) {
     const [name, detail] = spec.split('=');
     switch (name) {
         case 'chrome': return openChrome(url);

@@ -51,7 +51,7 @@ async function runSuite(spec, suiteName) {
 
     console.log(`\n${suiteName} in ${browserName}`);
     const server = await startServer();
-    const closeBrowser = openBrowser(spec, `http://localhost:${server.port}/tests/e2e/${suite.page}?report=${name}`);
+    const closeBrowser = await openBrowser(spec, `http://localhost:${server.port}/tests/e2e/${suite.page}?report=${name}`);
     // Tells the page whether to close its tab, so a failing one stays open.
     let passed = false;
     try {

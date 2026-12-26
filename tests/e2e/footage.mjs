@@ -35,7 +35,7 @@ function print(report) {
 
 const name = `footage-${spec.split('=')[0]}`;
 const server = await startServer(0, { footagePath: resolve(path) });
-const closeBrowser = openBrowser(spec, `http://localhost:${server.port}/tests/e2e/footage.html?report=${name}`);
+const closeBrowser = await openBrowser(spec, `http://localhost:${server.port}/tests/e2e/footage.html?report=${name}`);
 // Tells the page whether to close its tab, so one with errors stays open.
 let passed = false;
 try {
