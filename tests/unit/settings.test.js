@@ -115,6 +115,17 @@ test('a fixed shape shrinks to fit rather than running past the frame', () => {
     assert.equal(fitted.height, 1080);
 });
 
+test('a fixed shape typed too small keeps its shape at the smallest it can be', () => {
+    const cases = [['1.7777777778', 28, 16], ['0.5625', 16, 28], ['1.3333333333', 21, 16]];
+    for (const [aspect, width, height] of cases) {
+        const shaped = withAspect(initialSettings(LANDSCAPE), aspect, LANDSCAPE);
+        for (const typed of [{ width: 5 }, { height: 5 }]) {
+            const { crop } = withCrop(shaped, { ...shaped.crop, ...typed }, LANDSCAPE);
+            assert.deepEqual([crop.width, crop.height], [width, height], `${aspect} from ${JSON.stringify(typed)}`);
+        }
+    }
+});
+
 test('moving a fixed shape leaves its size alone', () => {
     const square = withAspect(initialSettings(LANDSCAPE), '1', LANDSCAPE);
     assert.deepEqual(withCrop(square, { ...square.crop, x: 100 }, LANDSCAPE).crop, { x: 100, y: 0, width: 1080, height: 1080 });

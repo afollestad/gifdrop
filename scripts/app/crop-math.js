@@ -36,6 +36,11 @@ export function clampCrop({ x, y, width, height }, videoWidth, videoHeight) {
     };
 }
 
+// The narrowest crop of a shape with neither side under the minimum.
+export function minWidthFor(aspect) {
+    return Math.max(MIN_CROP_SIZE, MIN_CROP_SIZE * aspect);
+}
+
 export function moveCrop(crop, dx, dy, videoWidth, videoHeight) {
     return {
         ...crop,
@@ -87,7 +92,7 @@ export function resizeCrop(crop, handle, dx, dy, videoWidth, videoHeight, aspect
     const requested = movesSide && (!movesEnd || widthLeads) ? scaleFromWidth : scaleFromHeight;
 
     const largestWidth = Math.min(roomWidth, roomHeight * aspect);
-    const smallestWidth = Math.min(largestWidth, Math.max(MIN_CROP_SIZE, MIN_CROP_SIZE * aspect));
+    const smallestWidth = Math.min(largestWidth, minWidthFor(aspect));
     const fittedWidth = clamp(crop.width * requested, smallestWidth, largestWidth);
     // Rounded before placing, so the edge that's meant to stay put does.
     const finalWidth = Math.round(fittedWidth);

@@ -1,6 +1,6 @@
 // What someone has chosen, and what it works out to. Pure, so every combination can
 // be tested without a page.
-import { centeredCrop, clampCrop, fullCrop } from './crop-math.js';
+import { centeredCrop, clampCrop, fullCrop, minWidthFor } from './crop-math.js';
 import { checkOutput, DEFAULTS, defaultLongestEdge, SIZE_LIMITS } from './limits.js';
 import { outputSize, planFrames, widthForLongestEdge } from './plan.js';
 
@@ -63,14 +63,14 @@ export function withAspect(settings, aspect, { videoWidth, videoHeight }) {
     return { ...settings, aspect, crop, width: keptWidth(settings, crop) };
 }
 
-// With a fixed shape, a change to one dimension carries the other with it, shrinking to
-// fit if that would run past the frame.
+// With a fixed shape, a change to one dimension carries the other with it, growing or
+// shrinking to fit if either would come out too small or run past the frame.
 function holdAspect(crop, previous, aspect, videoWidth, videoHeight) {
     const ratio = aspectNumber(aspect);
     if (ratio === null || (crop.width === previous.width && crop.height === previous.height)) return crop;
     const heightLed = crop.height !== previous.height && crop.width === previous.width;
     const requestedWidth = heightLed ? crop.height * ratio : crop.width;
-    const width = Math.min(requestedWidth, videoWidth, videoHeight * ratio);
+    const width = Math.min(Math.max(requestedWidth, minWidthFor(ratio)), videoWidth, videoHeight * ratio);
     return { ...crop, width, height: width / ratio };
 }
 
