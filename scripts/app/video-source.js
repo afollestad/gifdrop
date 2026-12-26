@@ -178,6 +178,8 @@ export async function loadVideo(video, url, { fileSize = 0 } = {}) {
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
 
+    // Chrome loads nothing in a hidden tab, so the wait for it would run out.
+    await whenVisible();
     const firstFrame = watchFirstFrame(video);
     const metadata = waitForEvents(video, ['loadedmetadata'], LOAD_TIMEOUT_MS);
     video.src = url;

@@ -362,6 +362,20 @@ const TESTS = {
         assert(/more\.txt isn't a video/.test(app.byId('error-message').textContent), 'and after dragging text that was replaced');
     },
 
+    async 'a video picked just before leaving the tab opens on the way back'(app) {
+        const setHidden = (hidden) => {
+            Object.defineProperty(app.doc, 'hidden', { value: hidden, configurable: true });
+            app.doc.dispatchEvent(new app.win.Event('visibilitychange'));
+        };
+        setHidden(true);
+        pick(app, await loadFixture('barcode.mp4'));
+        await until(() => app.doc.querySelector('.stage-preview'), 'the preview');
+        await pause(300);
+        equal(app.doc.querySelector('.stage-preview').src, '', 'nothing loads meanwhile');
+        setHidden(false);
+        await waitForEditing(app);
+    },
+
     async 'a video with no length says so, or opens where the browser gives it one'(app) {
         pick(app, await loadFixture('one-frame.webm', 'video/webm'));
         // Outlasts the app's load timeout, which is what ends it in the iOS 26 simulator, since
