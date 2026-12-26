@@ -12,10 +12,6 @@ function describeDropped(dataTransfer) {
     });
 }
 
-function carriesFiles(event) {
-    return [...(event.dataTransfer?.types ?? [])].includes('Files');
-}
-
 // `canAccept` says whether a file can start now, `onFile` and `onRejected` get the
 // outcome, and `onPickerClosed` hears of the picker closing with nothing chosen.
 export function createDropzone({ button, input, overlay, canAccept, onFile, onRejected, onPickerClosed }) {
@@ -37,6 +33,13 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
 
     input.addEventListener('cancel', () => onPickerClosed());
 
+    // Browsers list `Files` for an image dragged from the page too, such as the finished GIF.
+    let fromPage = false;
+
+    function bringsFiles(event) {
+        return !fromPage && [...(event.dataTransfer?.types ?? [])].includes('Files');
+    }
+
     let entered = null;
 
     function hideOverlay() {
@@ -53,7 +56,7 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
     }
 
     window.addEventListener('dragenter', (event) => {
-        if (!carriesFiles(event)) return;
+        if (!bringsFiles(event)) return;
         claimDrag(event);
         entered = event.target;
         overlay.hidden = false;
@@ -66,11 +69,11 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
     });
 
     window.addEventListener('dragover', (event) => {
-        if (carriesFiles(event)) claimDrag(event);
+        if (bringsFiles(event)) claimDrag(event);
     });
 
     window.addEventListener('drop', (event) => {
-        if (!carriesFiles(event)) return;
+        if (!bringsFiles(event)) return;
         event.preventDefault();
         hideOverlay();
         if (!canAccept()) {
@@ -80,8 +83,14 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
         accept(describeDropped(event.dataTransfer));
     });
 
-    // A drag that ends outside the window never reaches the overlay.
-    window.addEventListener('dragend', hideOverlay);
+    // The end is heard on what's dragged, since it can't bubble here from text that was
+    // replaced during the drag.
+    window.addEventListener('dragstart', ({ target }) => {
+        fromPage = true;
+        target.addEventListener('dragend', () => {
+            fromPage = false;
+        }, { once: true });
+    });
 
     return {
         openPicker() {

@@ -310,6 +310,38 @@ const TESTS = {
         assert(overlay.hidden, 'hides once the drag leaves');
     },
 
+    async 'dragging something of the page\'s own is not a file drop'(app) {
+        const image = app.byId('result-image');
+        const overlay = app.byId('drop-overlay');
+        const dataTransfer = transferOf(app.win, [new File(['x'], 'a1b2.gif', { type: 'image/gif' })]);
+        const send = (target, type) => {
+            const event = dragEvent(app.win, type, dataTransfer);
+            target.dispatchEvent(event);
+            return event;
+        };
+
+        send(image, 'dragstart');
+        assert(!send(image, 'dragenter').defaultPrevented, 'not claimed on entering');
+        assert(overlay.hidden, 'no overlay');
+        assert(!send(image, 'dragover').defaultPrevented, 'not claimed');
+        send(image, 'drop');
+        assert(app.byId('error-panel').hidden, 'nothing to complain about');
+        send(image, 'dragend');
+
+        await drop(app, [new File(['text'], 'notes.txt', { type: 'text/plain' })]);
+        assert(/notes\.txt isn't a video/.test(app.byId('error-message').textContent), 'a file still drops afterward');
+
+        // Selected text that updates while it's dragged.
+        const label = app.byId('estimate-value');
+        label.textContent = 'Estimating size…';
+        const text = label.firstChild;
+        send(text, 'dragstart');
+        label.textContent = 'About 1 MB';
+        send(text, 'dragend');
+        await drop(app, [new File(['text'], 'more.txt', { type: 'text/plain' })]);
+        assert(/more\.txt isn't a video/.test(app.byId('error-message').textContent), 'and after dragging text that was replaced');
+    },
+
     async 'a file with no video track fails clearly and can be dismissed'(app) {
         pick(app, await fixture('audio-only.m4a', 'video/mp4'));
         await until(() => app.doc.body.dataset.screen === 'error', 'the error');
