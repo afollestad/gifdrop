@@ -4,6 +4,8 @@
 // keeps its length, and is only a shortcut for what the handles and fields can already do.
 import { formatTime, parseTime, spokenTime } from '../app/format.js';
 
+// The handles' ranges count in steps rather than seconds, since a step in seconds rounds, and
+// can leave the last one short of the video's end.
 const STEPS = 2000;
 const KEY_STEP = 0.1;
 const LARGE_KEY_STEP = 1;
@@ -16,9 +18,23 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
     let slide = null;
     let slideFrame = 0;
 
+    for (const range of [startRange, endRange]) {
+        range.max = STEPS;
+        // Without one of its own, WebKit moves a range by 5% for a screen reader.
+        range.step = 1;
+    }
+
+    // Only the video's own ends round to the range's, or a handle near one couldn't be moved
+    // to it.
+    function stepAt(time) {
+        if (time <= 0) return 0;
+        if (time >= duration) return STEPS;
+        return Math.max(1, Math.min(STEPS - 1, Math.round(time / duration * STEPS)));
+    }
+
     function render() {
-        startRange.value = start;
-        endRange.value = end;
+        startRange.value = stepAt(start);
+        endRange.value = stepAt(end);
         startRange.setAttribute('aria-valuetext', spokenTime(start));
         endRange.setAttribute('aria-valuetext', spokenTime(end));
         if (document.activeElement !== startText) startText.value = formatTime(start);
@@ -38,7 +54,7 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
 
     function bindRange(range, moved) {
         range.addEventListener('input', () => {
-            const value = Number(range.value);
+            const value = duration * (range.value / STEPS);
             onChange(moved === 'start' ? value : start, moved === 'end' ? value : end, moved);
         });
         // The range's own step is fine for dragging but far too small for a key press, and on a
@@ -130,11 +146,6 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
             duration = newDuration;
             slide = null;
             selection.classList.remove('is-dragging');
-            const step = newDuration / STEPS;
-            for (const range of [startRange, endRange]) {
-                range.max = newDuration;
-                range.step = step;
-            }
         },
         setRange(newStart, newEnd) {
             start = newStart;

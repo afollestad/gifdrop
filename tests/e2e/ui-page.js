@@ -3,6 +3,7 @@
 // avoids browser-specific automation, so it runs alike in every browser.
 import { finishReport } from '/tests/e2e/finish.js';
 import { loadFixture } from '/tests/e2e/fixture.js';
+import { createTrim } from '/scripts/ui/trim.js';
 
 const reportName = new URLSearchParams(location.search).get('report') ?? 'ui';
 const browser = reportName.split('-')[1];
@@ -112,6 +113,15 @@ function setRange({ win }, input, value) {
     input.value = value;
     input.dispatchEvent(new win.Event('input', { bubbles: true }));
     input.dispatchEvent(new win.Event('change', { bubbles: true }));
+}
+
+// The handles count in steps, not seconds.
+function secondsAt({ doc }, handle) {
+    return handle.value / handle.max * doc.querySelector('.stage-preview').duration;
+}
+
+function setTrim(app, handle, time) {
+    setRange(app, handle, time / app.doc.querySelector('.stage-preview').duration * handle.max);
 }
 
 // Dispatched by hand, since calling blur() fires nothing in a frame without focus.
@@ -373,12 +383,12 @@ const TESTS = {
         const preview = app.doc.querySelector('.stage-preview');
         const isAt = (time) => !preview.seeking && Math.abs(preview.currentTime - time) < .05;
         for (const time of [2, 0, 1]) {
-            setRange(app, app.byId('trim-start'), time);
+            setTrim(app, app.byId('trim-start'), time);
             await until(() => isAt(time) || isAt(Math.max(time, .6)), `the preview to get to ${time}`);
         }
 
-        setRange(app, app.byId('trim-start'), 0);
-        setRange(app, app.byId('trim-end'), .3);
+        setTrim(app, app.byId('trim-start'), 0);
+        setTrim(app, app.byId('trim-end'), .3);
         let seeks = 0;
         let played = false;
         preview.addEventListener('seeking', () => { seeks++; });
@@ -411,12 +421,31 @@ const TESTS = {
         await waitForEditing(app);
         const start = app.byId('trim-start');
         const end = app.byId('trim-end');
-        setRange(app, start, 1);
+        setTrim(app, start, 1);
         equal(app.byId('trim-start-text').value, '0:01.0', 'start text');
         assert(/1 second/.test(start.getAttribute('aria-valuetext')), 'spoken start');
-        setRange(app, end, 0.5);
+        setTrim(app, end, 0.5);
         assert(Number(start.value) < Number(end.value), `start ${start.value} stays before end ${end.value}`);
-        equal(Number(end.value), 0.5, 'the dragged end wins');
+        equal(secondsAt(app, end), 0.5, 'the dragged end wins');
+    },
+
+    // On its own rather than in the page, since it takes videos of particular lengths.
+    async 'the trim handles reach both ends of a video, whatever its length'() {
+        const [track, selection, length, startText, endText] = ['div', 'div', 'span', 'input', 'input'].map((name) => document.createElement(name));
+        const [startRange, endRange] = [0, 1].map(() => Object.assign(document.createElement('input'), { type: 'range' }));
+        let chosen = null;
+        const trim = createTrim({ track, selection, startRange, endRange, startText, endText, length, onChange: (...range) => { chosen = range; }, onSlide() {} });
+        for (const duration of [4, 9.531, 16.838, 3600]) {
+            trim.setDuration(duration);
+            trim.setRange(.1, duration - .1);
+            for (const [handle, i, end] of [[startRange, 0, 0], [endRange, 1, duration]]) {
+                const before = handle.value;
+                handle.value = end === 0 ? 0 : handle.max;
+                assert(handle.value !== before, `a handle close to ${end} of ${duration}s has room to move there`);
+                handle.dispatchEvent(new Event('input'));
+                equal(chosen[i], end, `as far as it goes in ${duration}s`);
+            }
+        }
     },
 
     async 'the preview still follows the trim after a seek goes unreported'(app) {
@@ -427,7 +456,7 @@ const TESTS = {
         app.doc.addEventListener('seeked', (event) => {
             if (event.target === preview) event.stopImmediatePropagation();
         }, true);
-        for (const time of [1, 1.5, 2]) setRange(app, app.byId('trim-start'), time);
+        for (const time of [1, 1.5, 2]) setTrim(app, app.byId('trim-start'), time);
         await until(() => Math.abs(preview.currentTime - 2) < .1, 'the preview to reach the last one');
     },
 
@@ -439,7 +468,7 @@ const TESTS = {
         const selection = app.byId('trim-selection');
         // From the track, since Safari can report the selection's old size until the next frame.
         const track = app.byId('trim-track').getBoundingClientRect();
-        const perSecond = track.width / Number(app.byId('trim-end').max);
+        const perSecond = track.width / app.doc.querySelector('.stage-preview').duration;
         const y = track.top + track.height / 2;
         const x = track.left + perSecond;
         equal(app.doc.elementFromPoint(x, y), selection, 'reachable through the handles\' inputs');
@@ -511,7 +540,7 @@ const TESTS = {
         pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
         setField(app, app.byId('trim-start-text'), '0:01.5');
-        equal(Number(app.byId('trim-start').value), 1.5, 'typed start');
+        equal(secondsAt(app, app.byId('trim-start')), 1.5, 'typed start');
         const before = app.byId('trim-end').value;
         const end = app.byId('trim-end-text');
         end.focus();
@@ -898,20 +927,20 @@ const TESTS = {
 
         const preview = app.doc.querySelector('.stage-preview');
         for (let time = 4; time > 2.9; time -= .05) {
-            setRange(app, app.byId('trim-end'), time);
+            setTrim(app, app.byId('trim-end'), time);
             await pause(16);
         }
-        setRange(app, app.byId('trim-start'), 1);
+        setTrim(app, app.byId('trim-start'), 1);
         await until(() => !preview.error && !preview.seeking && Math.abs(preview.currentTime - 1) < .1, 'the preview to follow the trim after a drag over the damage');
         equal(app.byId('trim-start-text').value, '0:01.0', 'the trim stays right');
 
         // Decoding ahead from here meets the damage, and the next seek takes the blame.
-        setRange(app, app.byId('trim-end'), 3.3);
+        setTrim(app, app.byId('trim-end'), 3.3);
         await pause(500);
         app.byId('play-toggle').click();
         await until(() => !preview.paused && preview.currentTime > 1.5 && preview.currentTime < 3, 'the good part to play');
 
-        setRange(app, app.byId('trim-end'), 4);
+        setTrim(app, app.byId('trim-end'), 4);
         app.byId('play-toggle').click();
         let still = 0;
         await until(() => {
@@ -919,9 +948,9 @@ const TESTS = {
             still = preview.paused ? still + 1 : 0;
             return still > 20 || preview.currentTime > 3.6;
         }, 'the preview to stop at the damage, or play past it');
-        setRange(app, app.byId('trim-end'), 3.3);
+        setTrim(app, app.byId('trim-end'), 3.3);
         await pause(500);
-        setRange(app, app.byId('trim-start'), .5);
+        setTrim(app, app.byId('trim-start'), .5);
         await until(() => !preview.error && !preview.seeking && Math.abs(preview.currentTime - .5) < .1, 'the preview to follow the trim again');
         await pause(300);
         assert(preview.paused, 'moving the trim never starts the preview');
