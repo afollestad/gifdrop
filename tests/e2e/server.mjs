@@ -1,10 +1,14 @@
 // A static server for the repo root that also accepts test reports. Reports
 // are saved under tests/e2e/out/ and handed to whoever is waiting for them. A final
 // report's response waits for `answer`, which tells the page whether to close its tab.
+//
+// Other sites can reach this server too while it runs, and `footagePath` may be private. A
+// page whose domain was pointed at this machine could read it, but names its own `Host`.
 import { createReadStream } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -39,6 +43,10 @@ function readBody(request) {
 // Safari won't play video from a server without byte ranges.
 async function serveFile(request, response, path) {
     const info = await stat(path);
+    if (!info.isFile()) {
+        response.writeHead(404).end();
+        return;
+    }
     const type = TYPES[extname(path)] ?? 'application/octet-stream';
     const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
     if (range && (range[1] || range[2])) {
@@ -51,7 +59,7 @@ async function serveFile(request, response, path) {
             'Accept-Ranges': 'bytes',
             'Cache-Control': 'no-store',
         });
-        createReadStream(path, { start, end }).pipe(response);
+        await pipeline(createReadStream(path, { start, end }), response);
         return;
     }
     response.writeHead(200, {
@@ -60,7 +68,7 @@ async function serveFile(request, response, path) {
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'no-store',
     });
-    createReadStream(path).pipe(response);
+    await pipeline(createReadStream(path), response);
 }
 
 // `footagePath` serves one file from anywhere on disk, at /footage.
@@ -79,6 +87,12 @@ export async function startServer(port = 0, { footagePath } = {}) {
 
     const server = createServer(async (request, response) => {
         try {
+            const { host, origin } = request.headers;
+            const ownHosts = ['localhost', '127.0.0.1'].map((name) => `${name}:${server.address().port}`);
+            if (!ownHosts.includes(host) || (origin && origin !== `http://${host}`)) {
+                response.writeHead(403).end();
+                return;
+            }
             const url = new URL(request.url, 'http://localhost');
             if (request.method === 'POST' && url.pathname === '/report') {
                 const name = url.searchParams.get('name') ?? 'report';
