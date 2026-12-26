@@ -488,6 +488,12 @@ const TESTS = {
         leave(app, end);
         equal(end.getAttribute('aria-invalid'), null, 'cleared on leaving');
         equal(end.value, '0:04.0', 'restored on leaving');
+
+        const start = app.byId('trim-start-text');
+        start.focus();
+        start.value = '99';
+        start.dispatchEvent(new app.win.Event('change', { bubbles: true }));
+        equal(start.value, '0:03.9', 'shows the time a too-late one became, before leaving');
     },
 
     async 'choosing a shape shows the crop tools, which respond to the keyboard'(app) {

@@ -55,7 +55,10 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
     }
 
     function bindText(text, moved) {
-        function apply() {
+        const shown = () => formatTime(moved === 'start' ? start : end);
+
+        // Enter fires this too.
+        text.addEventListener('change', () => {
             const parsed = parseTime(text.value);
             if (parsed === null) {
                 text.setAttribute('aria-invalid', 'true');
@@ -63,17 +66,12 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
             }
             text.removeAttribute('aria-invalid');
             onChange(moved === 'start' ? parsed : start, moved === 'end' ? parsed : end, moved);
-        }
-        text.addEventListener('change', apply);
+            // The time can have been out of range, and `render` skips a field with focus.
+            text.value = shown();
+        });
         text.addEventListener('blur', () => {
             text.removeAttribute('aria-invalid');
-            text.value = formatTime(moved === 'start' ? start : end);
-        });
-        text.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                apply();
-            }
+            text.value = shown();
         });
     }
 
