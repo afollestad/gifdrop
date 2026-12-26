@@ -2,6 +2,7 @@
 // separately written parser in tests/gif-parse.js.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { QUALITY_PRESETS } from '../../scripts/app/limits.js';
 import { GifWriter } from '../../scripts/worker/gif-writer.js';
 import { buildPalette, ColorHistogram, TRANSPARENT_INDEX } from '../../scripts/worker/palette.js';
 import { ditherAmplitude, FrameRemapper } from '../../scripts/worker/remap.js';
@@ -86,6 +87,26 @@ test('buildPalette keeps pure black and white from gray averages', () => {
     const { palette } = buildPalette(histogram, 8);
     assert.ok(palette.slice(1).some(([r, g, b]) => r + g + b === 0), JSON.stringify(palette));
     assert.ok(palette.slice(1).some(([r, g, b]) => r + g + b === 765), JSON.stringify(palette));
+});
+
+test('buildPalette keeps a near-white page apart from pure white on it', () => {
+    // Beside enough colors that they can't all have their own entry.
+    const photo = (x, y) => [(x * 37 + y * 11) % 256, (x * 5 + y * 53) % 256, (x * 29 + y * 17) % 256];
+    const cases = [240, 245, 250].flatMap((level) => [4, 44].map((whiteRows) => [level, whiteRows]));
+    for (const [level, whiteRows] of cases) {
+        for (const { colors } of Object.values(QUALITY_PRESETS)) {
+            const histogram = new ColorHistogram();
+            histogram.addFrame(makeFrame((x, y) => {
+                if (x < 32) return photo(x, y);
+                return y < whiteRows ? [255, 255, 255] : [level, level, level];
+            }), WIDTH, HEIGHT, 1);
+            const { palette } = buildPalette(histogram, colors);
+            const off = (target) => Math.min(...palette.slice(1).map((color) => Math.max(...color.map((channel) => Math.abs(channel - target)))));
+            assert.equal(off(255), 0, 'white stays pure');
+            assert.ok(off(level) <= 2, `a page of ${level} under ${whiteRows} white rows is ${off(level)} off with ${colors} colors`);
+            assert.ok(palette.length <= colors + 1, 'within the limit');
+        }
+    }
 });
 
 test('buildPalette serves very different scenes, not just the most common colors', () => {

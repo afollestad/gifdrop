@@ -243,10 +243,8 @@ function averageColors(points, assignment, colors) {
     return result;
 }
 
-// Averaging pulls the darkest and lightest colors toward the middle, which would
-// turn black bars and white text gray. The colors nearest them are replaced with
-// the real extremes, ignoring stray pixels too rare to matter.
-function pinExtremes(points, colors, assignment) {
+// The darkest and lightest points, ignoring stray pixels too rare to matter.
+function findExtremes(points) {
     let totalCount = 0;
     for (let p = 0; p < points.size; p++) totalCount += points.counts[p];
     const minCount = totalCount * EXTREME_MIN_SHARE;
@@ -258,10 +256,7 @@ function pinExtremes(points, colors, assignment) {
         if (darkest === -1 || points.lab[p * 3] < points.lab[darkest * 3]) darkest = p;
         if (lightest === -1 || points.lab[p * 3] > points.lab[lightest * 3]) lightest = p;
     }
-    for (const p of [darkest, lightest]) {
-        if (p === -1) continue;
-        colors[assignment[p]] = [Math.round(points.rgb[p * 3]), Math.round(points.rgb[p * 3 + 1]), Math.round(points.rgb[p * 3 + 2])];
-    }
+    return [...new Set([darkest, lightest])].filter((p) => p !== -1);
 }
 
 // The typical distance, in 0-255 per channel, between a color and its stand-in.
@@ -287,12 +282,19 @@ export function buildPalette(histogram, maxColors) {
     const points = collectPoints(histogram);
     if (points.size === 0) return { palette: [[0, 0, 0], [0, 0, 0]], rmsError: 0 };
 
-    const centers = splitIntoBoxes(points, Math.min(maxColors, points.size));
+    // When colors have to share entries, averaging pulls the darkest and lightest toward
+    // the middle, turning black bars and white text gray, so those two get their own. Taking
+    // over the nearest entry, or staying in its average, turned near-white backgrounds white.
+    const extremes = points.size > maxColors ? findExtremes(points) : [];
+    const centers = splitIntoBoxes(points, Math.min(maxColors - extremes.length, points.size));
     const assignment = new Int32Array(points.size);
     refineCenters(points, centers, assignment);
 
-    const colors = averageColors(points, assignment, centers.length / 3);
-    pinExtremes(points, colors, assignment);
+    const shared = centers.length / 3;
+    extremes.forEach((p, i) => {
+        assignment[p] = shared + i;
+    });
+    const colors = averageColors(points, assignment, shared + extremes.length);
     const error = rmsError(points, colors, assignment);
 
     const used = colors.filter(Boolean);
