@@ -1149,6 +1149,8 @@ body[data-view="converting"] .crop-box {
 .notice > div {
     flex: 1 1 12rem;
     color: var(--fg);
+    /* A file's name can be one long word. */
+    overflow-wrap: anywhere;
 }
 
 .notice > div p + p {

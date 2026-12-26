@@ -872,6 +872,10 @@ const TESTS = {
                     assertOnScreen();
                 }
             }
+
+            await drop(app, [new File(['text'], `${'x'.repeat(80)}.txt`, { type: 'text/plain' })]);
+            const { scrollWidth, clientWidth } = app.doc.documentElement;
+            assert(scrollWidth <= clientWidth, `a long name wraps, rather than making the page ${scrollWidth}px wide in ${clientWidth}px`);
         } finally {
             frame.style.width = width;
         }
