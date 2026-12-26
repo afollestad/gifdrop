@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmsSameFrame, isLongSeek, nextRecentLatency, presentFallbackMs, retryWaypoint, seekTarget, showsNewFrame } from '../../scripts/app/seek-policy.js';
+import { confirmsSameFrame, earliestPosition, isLongSeek, nextRecentLatency, presentFallbackMs, retryWaypoint, seekTarget, showsNewFrame } from '../../scripts/app/seek-policy.js';
 
 test('seekTarget stays off frame boundaries and inside the video', () => {
     assert.equal(seekTarget(1, 4), 1.001);
     assert.equal(seekTarget(0, 4), 0.001);
     assert.equal(seekTarget(4, 4), 3.999);
     assert.equal(seekTarget(0, 0), 0);
+});
+
+test('seeks never go before a first frame that comes late', () => {
+    assert.equal(seekTarget(0, 4, 0.2), 0.201);
+    assert.equal(seekTarget(0.5, 4, 0.2), 0.501);
+    assert.equal(earliestPosition(0.2), 0.201);
+    assert.equal(earliestPosition(0), 0);
 });
 
 test('showsNewFrame rejects a callback for the frame from before a forward seek', () => {

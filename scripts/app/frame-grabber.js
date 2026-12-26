@@ -70,19 +70,20 @@ export class FrameGrabber {
     }
 
     async #seekWithRetry(time) {
-        const { duration } = this.#source;
+        const { duration, firstFrameTime } = this.#source;
+        const seek = (to) => this.#seeker.seek(seekTarget(to, duration, firstFrameTime));
         try {
-            await this.#seeker.seek(seekTarget(time, duration));
+            await seek(time);
         } catch (error) {
             if (error instanceof VideoDecodeError) {
                 await this.#reload(error);
-                await this.#seeker.seek(seekTarget(time, duration));
+                await seek(time);
                 return;
             }
             if (!(error instanceof SeekStalledError)) throw error;
             this.#retries++;
             try {
-                await this.#seeker.seek(seekTarget(time + RETRY_OFFSET, duration));
+                await seek(time + RETRY_OFFSET);
             } catch (retryError) {
                 if (retryError instanceof SeekStalledError) throw new SeekStalledError(time, this.#video);
                 throw retryError;

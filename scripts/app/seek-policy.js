@@ -21,9 +21,15 @@ const MAX_FALLBACK_MS = 10000;
 const RETRY_WAYPOINT_DISTANCE = 0.5;
 
 // The offset keeps the seek off a frame boundary, where rounding could land on
-// the frame before. Seeking exactly to the duration can show nothing at all.
-export function seekTarget(time, duration) {
-    return Math.max(0, Math.min(time + SEEK_OFFSET, duration - SEEK_OFFSET));
+// the frame before. Seeking exactly to the duration can show nothing at all, and so
+// can seeking to before the first frame.
+export function seekTarget(time, duration, firstFrameTime = 0) {
+    return Math.max(0, Math.min(Math.max(time, firstFrameTime) + SEEK_OFFSET, duration - SEEK_OFFSET));
+}
+
+// Where a video can go back to, to show its first frame.
+export function earliestPosition(firstFrameTime) {
+    return firstFrameTime === 0 ? 0 : firstFrameTime + SEEK_OFFSET;
 }
 
 // Whether a frame callback shows the seek landed, rather than describing a frame

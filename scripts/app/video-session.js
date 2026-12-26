@@ -6,6 +6,7 @@
 import { hasTransparency } from '../worker/alpha.js';
 import { fullCrop } from './crop-math.js';
 import { FrameGrabber } from './frame-grabber.js';
+import { earliestPosition } from './seek-policy.js';
 import { canSeekNearEnd } from './video-seeker.js';
 import { isHdr, loadVideo, releaseVideo, resumeBlockedLoad } from './video-source.js';
 
@@ -141,7 +142,7 @@ export class VideoSession {
 
     #moveTo(time) {
         this.#lastSeek = time;
-        this.preview.currentTime = time;
+        this.preview.currentTime = Math.max(time, earliestPosition(this.source.firstFrameTime));
     }
 
     #seekNext() {

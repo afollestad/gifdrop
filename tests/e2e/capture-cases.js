@@ -8,12 +8,15 @@
 // and `mustNotSeek` requires that outcome. `mayWarn` is for a video that passes every
 // frame but can still fail that check, as one that barely changes may.
 //
+// `noLongMiss` fails a case that waited out a seek for a new frame that never came.
+//
 // `alpha` reads with transparency, and checks the frame number in the alpha too. A
 // browser may decode a format's color but not its alpha, as Safari does VP9's, so
 // every frame coming out opaque is reported as unsupported. A run fails if no format
 // keeps its alpha, so that can't hide alpha being lost everywhere.
 
 const at30 = (t) => Math.floor(t * 30);
+const lateAt30 = (t) => 5 + Math.max(0, at30(t - 0.6));
 
 export const CAPTURE_CASES = [
     { name: 'h264 15fps', src: 'barcode.mp4', fps: 15 },
@@ -50,6 +53,10 @@ export const CAPTURE_CASES = [
     { name: 'beside a playing preview', src: 'barcode.mp4', fps: 15, withPreview: true },
     { name: 'without frame callbacks', src: 'barcode.mp4', fps: 15, start: 1, noFrameCallback: true },
     { name: 'no duration webm', src: 'barcode-noduration.webm', fps: 15, optionalCodec: true, mayNotSeek: true },
+    { name: 'late first frame', src: 'barcode-late.mp4', fps: 15, frameAt: lateAt30, noLongMiss: true },
+    { name: 'late first frame, vp9', src: 'barcode-late.webm', fps: 15, frameAt: lateAt30, noLongMiss: true, optionalCodec: true },
+    { name: 'late first frame, no duration webm', src: 'barcode-late-noduration.webm', fps: 15, frameAt: lateAt30, optionalCodec: true, mayNotSeek: true },
+    { name: 'late first frame, play refused', src: 'barcode-late.mp4', fps: 15, frameAt: lateAt30, noLongMiss: true, refusePlay: true },
     { name: 'cut off partway', src: 'barcode-cutoff.mp4', fps: 15, mustNotSeek: true },
     { name: 'play refused while loading', src: 'barcode.mp4', fps: 15, start: 1, refusePlay: true },
     // Accelerated canvases refuse to be read, as in Safari 27.2 on GitHub's macOS 26 runners.

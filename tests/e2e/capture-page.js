@@ -24,6 +24,7 @@ const frameAt30 = (t) => Math.floor(t * 30);
 
 const MISSES_KEPT = 5;
 const READ_AGAIN_AFTER_MS = 1000;
+const LONG_MISS_MS = 900;
 
 // Frame callbacks need the page to be rendering, so a slow or missing next frame tells a
 // page that had stopped rendering from a seek that never painted. It's asked for only after
@@ -127,7 +128,7 @@ async function captureAll(video, testCase, grabber, wrong, readAgain) {
     return { count, opaque };
 }
 
-// iOS can't get frames without playing, so it fails as blocked and takes the tap's
+// A browser that can't get frames without playing fails as blocked and takes the tap's
 // path. Others have the frame by then, and shouldn't notice.
 async function loadWithRefusedPlay(video, url) {
     video.play = () => Promise.reject(new DOMException('Refused', 'NotAllowedError'));
@@ -188,8 +189,10 @@ async function runCase(testCase) {
         const wrong = [];
         const grabber = makeGrabber();
         const began = performance.now();
+        const missesBefore = misses.length;
         const captured = await captureAll(video, testCase, grabber, wrong, readAgain);
         const elapsed = performance.now() - began;
+        const longMiss = testCase.noLongMiss && misses.slice(missesBefore).some(({ waitedMs, seekedAfterMs }) => waitedMs - seekedAfterMs > LONG_MISS_MS);
         let frames = captured.count;
         if (testCase.rerun) frames += (await captureAll(video, testCase, makeGrabber(), wrong, readAgain)).count;
 
@@ -205,10 +208,11 @@ async function runCase(testCase) {
         result.stats = grabber.stats;
         const flaggedWrongly = !testCase.mayNotSeek && !testCase.mayWarn && !(await canSeekNearEnd(video, { onMiss }));
         if (flaggedWrongly) result.error = 'Flagged as not readable to the end';
+        if (longMiss) result.error = 'Waited for a new frame that never came';
         const unrefused = refusals?.count === 0;
         if (unrefused) result.error = 'No read was refused';
         if (alphaDropped) result.error ??= 'Every frame came out opaque';
-        const ok = wrong.length === 0 && sizeOk && !flaggedWrongly && !unrefused;
+        const ok = wrong.length === 0 && sizeOk && !flaggedWrongly && !longMiss && !unrefused;
         result.status = ok && alphaDropped ? 'unsupported' : ok ? 'pass' : 'FAIL';
     } catch (error) {
         const unsupported = testCase.optionalCodec && error instanceof VideoLoadError && UNSUPPORTED_REASONS.has(error.reason);

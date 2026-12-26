@@ -10,6 +10,7 @@ import { convert } from './converter.js';
 import { estimate } from './estimator.js';
 import { formatBytes, formatTime } from './format.js';
 import { convertErrorMessage, HDR_NOTICE, HIDDEN_TAB_MESSAGE, loadErrorMessage, UNREADABLE_END_NOTICE } from './messages.js';
+import { earliestPosition } from './seek-policy.js';
 import { aspectNumber, clampTrim, deriveOutput, initialSettings, slideTrim, widthLimit, withAspect, withCrop, withOutputWidth } from './settings.js';
 import { TimeLeft } from './time-left.js';
 import { VideoSession } from './video-session.js';
@@ -208,7 +209,10 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         }
         video.addEventListener('timeupdate', () => {
             if (owner !== session || !settings || !wantsPlaying || video.ended) return;
-            if (video.currentTime >= settings.trimEnd) owner.jumpPreview(settings.trimStart);
+            if (video.currentTime < settings.trimEnd) return;
+            // A trim can end before a late first frame, which leaves nothing to go back to.
+            if (settings.trimEnd <= earliestPosition(owner.source.firstFrameTime)) pausePreview();
+            else owner.jumpPreview(settings.trimStart);
         });
         video.addEventListener('ended', () => {
             if (owner !== session || !settings || !wantsPlaying) return;

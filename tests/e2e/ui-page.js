@@ -367,6 +367,30 @@ const TESTS = {
         assert(/no length|too long to open/.test(app.byId('error-message').textContent), 'says why');
     },
 
+    async 'the preview can go back to the start of a video whose first frame comes late'(app) {
+        pick(app, await fixture('barcode-late.webm'));
+        // The iOS Simulator on CI can't open VP9, and takes its time to say so.
+        await until(() => ['editing', 'error'].includes(app.doc.body.dataset.screen), 'the outcome', 40000);
+        if (app.doc.body.dataset.screen === 'error') return;
+        const preview = app.doc.querySelector('.stage-preview');
+        const isAt = (time) => !preview.seeking && Math.abs(preview.currentTime - time) < .05;
+        for (const time of [2, 0, 1]) {
+            setRange(app, app.byId('trim-start'), time);
+            await until(() => isAt(time) || isAt(Math.max(time, .6)), `the preview to get to ${time}`);
+        }
+
+        setRange(app, app.byId('trim-start'), 0);
+        setRange(app, app.byId('trim-end'), .3);
+        let seeks = 0;
+        let played = false;
+        preview.addEventListener('seeking', () => { seeks++; });
+        preview.addEventListener('play', () => { played = true; });
+        app.byId('play-toggle').click();
+        await pause(1500);
+        assert(played, 'the preview plays');
+        assert(seeks < 10, `a trim before the first frame plays without seeking on and on, not ${seeks} times`);
+    },
+
     async 'a file with no video track fails clearly and can be dismissed'(app) {
         pick(app, await fixture('audio-only.m4a', 'video/mp4'));
         await until(() => app.doc.body.dataset.screen === 'error', 'the error');

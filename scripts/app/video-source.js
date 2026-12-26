@@ -1,10 +1,15 @@
 // Loads a video into a <video> element until its frames can be captured, and
 // says why when they can't.
+import { showsNothing, watchFirstFrame } from './first-frame.js';
+import { earliestPosition } from './seek-policy.js';
+import { whenVisible } from './video-seeker.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const FETCH_GRACE_MS = 500;
 const REFUSED_PLAY_GRACE_MS = 5000;
-const FIRST_SEEK_TIME = 0.05;
+const FIRST_SEEK_DISTANCE = 0.05;
+const FIRST_FRAME_WAIT_MS = 150;
+const PLAY_TO_FIRST_FRAME_MS = 5000;
 const PROBE_TIMEOUT_MS = 10000;
 const PROBE_TIME = 1e7;
 const HAVE_CURRENT_DATA = 2;
@@ -23,6 +28,10 @@ export class VideoLoadError extends Error {
     }
 }
 
+function decodeFailure(video) {
+    return new VideoLoadError('undecodable', `Media error ${video.error?.code ?? 'unknown'}`);
+}
+
 function waitForEvents(video, eventNames, timeoutMs) {
     return new Promise((resolve, reject) => {
         const finish = (settle) => {
@@ -32,33 +41,62 @@ function waitForEvents(video, eventNames, timeoutMs) {
             settle();
         };
         const onEvent = () => finish(resolve);
-        const onError = () => finish(() => reject(new VideoLoadError('undecodable', `Media error ${video.error?.code ?? 'unknown'}`)));
+        const onError = () => finish(() => reject(decodeFailure(video)));
         const timer = setTimeout(() => finish(() => reject(new VideoLoadError('timeout', `Timed out waiting for ${eventNames.join(' or ')}`))), timeoutMs);
         for (const eventName of eventNames) video.addEventListener(eventName, onEvent);
         video.addEventListener('error', onError);
     });
 }
 
-function rejectAfter(timeoutMs) {
-    let timer;
+async function seekTo(video, position) {
+    if (video.error) throw decodeFailure(video);
+    video.currentTime = position;
+    await waitForEvents(video, ['seeked'], PROBE_TIMEOUT_MS);
+}
+
+// Rejects if the video fails, or after `timeoutMs`, until cancelled.
+function watchForFailure(video, timeoutMs) {
+    let cancel;
     const promise = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new VideoLoadError('timeout', 'Timed out starting playback')), timeoutMs);
+        const onError = () => reject(decodeFailure(video));
+        const timer = setTimeout(() => reject(new VideoLoadError('timeout', 'Timed out starting playback')), timeoutMs);
+        video.addEventListener('error', onError);
+        if (video.error) onError();
+        cancel = () => {
+            clearTimeout(timer);
+            video.removeEventListener('error', onError);
+        };
     });
-    return { promise, cancel: () => clearTimeout(timer) };
+    return { promise, cancel };
+}
+
+// Resolves with the first frame's time, or null if none has shown. Later seeks can go by
+// way of where the video was, so it can't stay before that frame.
+async function goToFirstFrame(video, firstFrame) {
+    const time = await firstFrame(FIRST_FRAME_WAIT_MS);
+    if (time > 0) await seekTo(video, earliestPosition(time));
+    return time;
 }
 
 // iOS holds back frame data until a video has played, whatever `preload` says,
 // so a video with none shortly after its metadata gets played. Other browsers
-// have it by then, or soon after.
-async function ensureFrameData(video) {
-    if (video.readyState >= HAVE_CURRENT_DATA) return;
-    try {
-        await waitForEvents(video, ['loadeddata'], FETCH_GRACE_MS);
-    } catch (error) {
-        if (error.reason !== 'timeout') throw error;
+// have it by then, or soon after. Safari does too, but shows nothing until it has
+// played if the first frame comes later than the start. Resolves with that frame's time.
+async function ensureFrameData(video, firstFrame) {
+    if (video.readyState < HAVE_CURRENT_DATA) {
+        try {
+            await waitForEvents(video, ['loadeddata'], FETCH_GRACE_MS);
+        } catch (error) {
+            if (error.reason !== 'timeout') throw error;
+        }
     }
-    if (video.readyState >= HAVE_CURRENT_DATA) return;
-    await playForFrameData(video);
+    // No frame shows in a hidden tab, so its time couldn't be learned there.
+    await whenVisible();
+    if (video.readyState >= HAVE_CURRENT_DATA) {
+        const time = await goToFirstFrame(video, firstFrame);
+        if (time !== null || !showsNothing(video)) return time ?? 0;
+    }
+    return playForFrameData(video, firstFrame);
 }
 
 // Muted inline video may play without a tap, except in iOS Low Power Mode, which
@@ -66,18 +104,20 @@ async function ensureFrameData(video) {
 // on its own, so a refusal only counts once the frame has had time to arrive
 // anyway. iOS can also leave play() unsettled for a codec it can't decode, hence
 // the timeout.
-async function playForFrameData(video) {
-    const timeout = rejectAfter(LOAD_TIMEOUT_MS);
+async function playForFrameData(video, firstFrame) {
+    const failure = watchForFailure(video, LOAD_TIMEOUT_MS);
     try {
-        await Promise.race([video.play(), timeout.promise]);
+        await Promise.race([video.play(), failure.promise]);
+        const time = await Promise.race([firstFrame(PLAY_TO_FIRST_FRAME_MS), failure.promise]) ?? 0;
         video.pause();
-        await spendFirstSeek(video);
+        await spendFirstSeek(video, time);
+        return time;
     } catch (error) {
         if (error instanceof VideoLoadError) throw error;
         if (error.name !== 'NotAllowedError') throw new VideoLoadError('undecodable', error.message);
-        await waitForFrameAfterRefusal(video);
+        return await waitForFrameAfterRefusal(video, firstFrame);
     } finally {
-        timeout.cancel();
+        failure.cancel();
     }
 }
 
@@ -86,42 +126,42 @@ async function playForFrameData(video) {
 // paints at once. Repeating the position doesn't help, and neither does seeking
 // to 0, where the video already is. Near the start is the cheapest place to
 // spend it, since there's little to decode.
-async function spendFirstSeek(video) {
-    const seeked = waitForEvents(video, ['seeked'], PROBE_TIMEOUT_MS);
-    video.currentTime = Math.min(FIRST_SEEK_TIME, video.duration / 2);
-    await seeked;
+function spendFirstSeek(video, firstFrameTime) {
+    return seekTo(video, Math.min(firstFrameTime + FIRST_SEEK_DISTANCE, (firstFrameTime + video.duration) / 2));
 }
 
-async function waitForFrameAfterRefusal(video) {
-    if (video.readyState >= HAVE_CURRENT_DATA) return;
-    try {
-        await waitForEvents(video, ['loadeddata'], REFUSED_PLAY_GRACE_MS);
-    } catch (error) {
-        if (error.reason !== 'timeout') throw error;
-        throw new VideoLoadError('blocked', 'Playback needs a tap');
+async function waitForFrameAfterRefusal(video, firstFrame) {
+    if (video.readyState < HAVE_CURRENT_DATA) {
+        try {
+            await waitForEvents(video, ['loadeddata'], REFUSED_PLAY_GRACE_MS);
+        } catch (error) {
+            if (error.reason !== 'timeout') throw error;
+            throw new VideoLoadError('blocked', 'Playback needs a tap');
+        }
     }
+    const time = await goToFirstFrame(video, firstFrame);
+    if (time === null && showsNothing(video)) throw new VideoLoadError('blocked', 'Playback needs a tap');
+    return time ?? 0;
 }
 
 // Recorded WebM often has no duration in its header. Seeking past the end makes
 // the browser work it out.
-async function findDuration(video) {
+async function findDuration(video, firstFrameTime) {
     const changed = waitForEvents(video, ['durationchange'], PROBE_TIMEOUT_MS);
     video.currentTime = PROBE_TIME;
     await changed;
     if (!Number.isFinite(video.duration)) throw new VideoLoadError('timeout', 'Could not work out the duration');
-    const seeked = waitForEvents(video, ['seeked'], PROBE_TIMEOUT_MS);
-    video.currentTime = 0;
-    await seeked;
+    await seekTo(video, earliestPosition(firstFrameTime));
 }
 
-async function resolveDuration(video) {
-    if (!Number.isFinite(video.duration)) await findDuration(video);
+async function resolveDuration(video, firstFrameTime) {
+    if (!Number.isFinite(video.duration)) await findDuration(video, firstFrameTime);
     if (video.duration === 0) throw new VideoLoadError('no-length', 'The video has no length');
 }
 
 // A video's own size can change as it plays, so crops are measured in the one it opened at.
-function describeSource({ duration, videoWidth, videoHeight }) {
-    return { duration, videoWidth, videoHeight };
+function describeSource({ duration, videoWidth, videoHeight }, firstFrameTime) {
+    return { duration, videoWidth, videoHeight, firstFrameTime };
 }
 
 // Resolves with the video's `source`, which stays as it is while the video plays and seeks.
@@ -132,15 +172,16 @@ export async function loadVideo(video, url) {
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
 
+    const firstFrame = watchFirstFrame(video);
     const metadata = waitForEvents(video, ['loadedmetadata'], LOAD_TIMEOUT_MS);
     video.src = url;
     await metadata;
 
     if (video.videoWidth === 0) throw new VideoLoadError('no-video', 'The file has no video track');
 
-    await ensureFrameData(video);
-    await resolveDuration(video);
-    return describeSource(video);
+    const firstFrameTime = await ensureFrameData(video, firstFrame);
+    await resolveDuration(video, firstFrameTime);
+    return describeSource(video, firstFrameTime);
 }
 
 // Whether the picture is HDR, in which case the browser tone-maps it down for the
@@ -160,9 +201,9 @@ export function isHdr(video) {
 // Finishes a load that failed as `blocked`. Call this directly from a tap's
 // handler, since play() has to start within the tap.
 export async function resumeBlockedLoad(video) {
-    await playForFrameData(video);
-    await resolveDuration(video);
-    return describeSource(video);
+    const firstFrameTime = await playForFrameData(video, watchFirstFrame(video));
+    await resolveDuration(video, firstFrameTime);
+    return describeSource(video, firstFrameTime);
 }
 
 // Decoders are scarce on phones, and revoking a URL doesn't free one, so this

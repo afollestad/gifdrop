@@ -41,6 +41,7 @@ scripts/app/estimate-math.js Pure: predicting a GIF's size from a sample
 scripts/app/time-left.js     Pure: how long a conversion has left
 scripts/app/seek-policy.js   Pure: deciding when a seek has landed
 scripts/app/video-source.js  Loading a video until its frames can be captured
+scripts/app/first-frame.js   When a video's first frame is
 scripts/app/video-seeker.js  Seeking until the new frame is showing
 scripts/app/frame-reader.js  Reading a frame as pixels
 scripts/app/frame-grabber.js Seek plus read, waiting out hidden tabs
@@ -64,6 +65,7 @@ Keep browser-free logic in pure modules so Node can test it, one responsibility 
 Each of these was measured, and the code's comments say why. Don't simplify them away without rerunning the capture suite in every browser.
 
 - **Seeking:** `seeked` can come before the paint in Safari and iOS, and a frame callback may describe an older frame, so a capture waits for both, judged by `seek-policy.js`. Same-frame seeks get no callback in Safari, hence the fallback, and Chrome can repeat the old frame just before a new one, so that only shortens the wait. That wait scales with recent seeks, so the stall watchdog stops once it starts, or one slow seek makes the next look stalled.
+- **Late first frames:** a video's first frame can come after 0, and nothing may seek to before it, for the reasons `first-frame.js` gives. Its time is the first frame callback's, asked for before the video loads. iOS gives none for any video until it plays, and nor does Safari for an MP4 that starts late, so a video that shows nothing is played until one comes.
 - **iOS:** frame data is held back until a video has played, so `video-source.js` plays and pauses it. The first seek after that never paints, and repeating the position or seeking to 0 doesn't help, so a seek near the start is spent first. Low Power Mode refuses the play, which needs a tap.
 - **Silent freezes:** a file cut off partway, or WebM with no seek index in Firefox, reports success and its full length as seekable while repeating an earlier frame. Only `canSeekNearEnd` notices. Playing it through first doesn't help Firefox.
 - **Damaged video:** a video with a decode error never seeks again until it's reloaded, and Chrome's error can come late, after the seek that caused it was cancelled, or early, from decoding ahead of a good frame. So the next seek gets the blame, and both `FrameGrabber` and the preview reload and try again before believing it.
