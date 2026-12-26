@@ -91,6 +91,12 @@ encode -f lavfi -i "$(barcode 640x360 40 4)" "${X264[@]}" -g 30 -movflags +fasts
 head -c "$(( $(wc -c < barcode-whole.mp4) / 2 ))" barcode-whole.mp4 > barcode-cutoff.mp4
 rm barcode-whole.mp4
 
+# Unreadable from about 3.4 seconds, where Chrome gives up with an error. It skips over a
+# damaged keyframe instead.
+cp barcode.mp4 barcode-damaged.mp4
+DAMAGE_AT="$(ffprobe -v error -select_streams v -show_entries packet=pts_time,pos -of csv=p=0 barcode.mp4 | awk -F, '$1 == 3.5 { print $2 }')"
+printf 'x%.0s' {1..120} | dd of=barcode-damaged.mp4 bs=1 seek="$DAMAGE_AT" conv=notrunc status=none
+
 if command -v avconvert > /dev/null; then ../make-apple-fixtures.sh; fi
 
 echo "Fixtures written to $(pwd)"

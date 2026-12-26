@@ -1,15 +1,18 @@
 // Captures frames from a <video>, one seek at a time. Waits out a hidden tab,
 // where throttled timers and frame callbacks can't be trusted to show the right
-// frame, and retries a stalled seek once.
+// frame, and retries a stalled or failed seek once.
 import { FrameReader } from './frame-reader.js';
 import { seekTarget } from './seek-policy.js';
-import { SeekStalledError, VideoSeeker, whenVisible } from './video-seeker.js';
+import { SeekStalledError, VideoDecodeError, VideoSeeker, whenVisible } from './video-seeker.js';
+import { loadVideo } from './video-source.js';
 
 const RETRY_OFFSET = 0.005;
 
 export class FrameGrabber {
     #video;
+    #source;
     #signal;
+    #onMiss;
     #onPaused;
     #onResumed;
     #seeker;
@@ -20,7 +23,9 @@ export class FrameGrabber {
 
     constructor(video, { source, crop, width, height, alpha, signal, onPaused, onResumed, onMiss }) {
         this.#video = video;
+        this.#source = source;
         this.#signal = signal;
+        this.#onMiss = onMiss;
         this.#onPaused = onPaused;
         this.#onResumed = onResumed;
         this.#seeker = new VideoSeeker(video, { signal, onMiss });
@@ -52,11 +57,28 @@ export class FrameGrabber {
         return this.#reader.read(this.#video);
     }
 
+    // The new seeker doesn't settle first, since waiting at the start would let the video
+    // decode ahead into any damage there.
+    async #reload(decodeError) {
+        this.#retries++;
+        try {
+            await loadVideo(this.#video, this.#video.currentSrc);
+        } catch {
+            throw decodeError;
+        }
+        this.#seeker = new VideoSeeker(this.#video, { signal: this.#signal, onMiss: this.#onMiss, settled: true });
+    }
+
     async #seekWithRetry(time) {
-        const { duration } = this.#video;
+        const { duration } = this.#source;
         try {
             await this.#seeker.seek(seekTarget(time, duration));
         } catch (error) {
+            if (error instanceof VideoDecodeError) {
+                await this.#reload(error);
+                await this.#seeker.seek(seekTarget(time, duration));
+                return;
+            }
             if (!(error instanceof SeekStalledError)) throw error;
             this.#retries++;
             try {

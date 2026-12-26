@@ -30,6 +30,11 @@ export class VideoSession {
     #url;
     #queue = Promise.resolve();
     #waitingSeek = null;
+    #lastSeek = 0;
+    #reloading = false;
+    #retried = false;
+    #playing = false;
+    #resuming = false;
     #seekCheck = 0;
     #closing = new AbortController();
 
@@ -40,6 +45,9 @@ export class VideoSession {
         stage.prepend(this.capture, this.preview);
         this.#url = URL.createObjectURL(file);
         this.preview.addEventListener('seeked', () => this.#seekNext());
+        this.preview.addEventListener('error', () => this.#reloadPreview());
+        this.preview.addEventListener('play', () => { this.#playing = true; });
+        this.preview.addEventListener('pause', () => { this.#playing = false; });
     }
 
     // Both load together, so a tap can unlock both at once if it comes to that.
@@ -51,6 +59,33 @@ export class VideoSession {
     // For a load that failed as blocked, called directly from a tap's handler.
     async resume() {
         [this.source] = await Promise.all([resumeBlockedLoad(this.preview), resumeBlockedLoad(this.capture)]);
+    }
+
+    // Reloads a preview that hit damage, and gives what it was doing one more try. A file that
+    // can't be loaded again isn't tried anymore.
+    async #reloadPreview() {
+        if (!this.source || this.#reloading) return;
+        this.#reloading = true;
+        const retry = !this.#retried;
+        this.#retried = true;
+        // By now Chrome has set `paused`, and loading drops the event that would say so.
+        this.#resuming = this.#playing;
+        this.#playing = false;
+        const { playbackRate } = this.preview;
+        try {
+            await loadVideo(this.preview, this.#url);
+        } catch (error) {
+            if (!this.#closing.signal.aborted) console.warn('Could not reload the preview', error);
+            return;
+        }
+        this.#reloading = false;
+        const again = retry && this.#waitingSeek === null;
+        if (again) this.#waitingSeek = this.#lastSeek;
+        this.#seekNext();
+        if (again && this.#resuming) {
+            this.preview.playbackRate = playbackRate;
+            this.preview.play().catch(() => {});
+        }
     }
 
     get isHdr() {
@@ -82,22 +117,42 @@ export class VideoSession {
         });
     }
 
+    // Pausing the element alone wouldn't stop a reload from playing it again.
+    pausePreview() {
+        this.#resuming = false;
+        // On iOS, loading plays the video for a moment, and fails if that's interrupted.
+        if (!this.#reloading) this.preview.pause();
+    }
+
+    // Moves the preview at once, for playing from there.
+    jumpPreview(time) {
+        this.#retried = false;
+        if (this.#reloading) this.#waitingSeek = time;
+        else this.#moveTo(time);
+    }
+
     // Shows a moment in the preview. While a seek is underway only the latest request
     // is kept, so dragging never queues up seeks the video can't keep up with.
     seekPreview(time) {
+        this.#retried = false;
         this.#waitingSeek = time;
         this.#seekNext();
     }
 
+    #moveTo(time) {
+        this.#lastSeek = time;
+        this.preview.currentTime = time;
+    }
+
     #seekNext() {
         clearTimeout(this.#seekCheck);
-        if (this.#waitingSeek === null) return;
+        if (this.#waitingSeek === null || this.#reloading) return;
         if (this.preview.seeking) {
             // `seeked` gets here sooner, but browsers can drop it.
             this.#seekCheck = setTimeout(() => this.#seekNext(), LOST_SEEKED_CHECK_MS);
             return;
         }
-        this.preview.currentTime = this.#waitingSeek;
+        this.#moveTo(this.#waitingSeek);
         this.#waitingSeek = null;
     }
 

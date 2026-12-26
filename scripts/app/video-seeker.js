@@ -53,7 +53,7 @@ export function whenVisible(signal) {
 export class VideoSeeker {
     #video;
     #signal;
-    #settled = false;
+    #settled;
     #recentLatencyMs = 0;
     #shownMediaTime = null;
     #longSeekMisses = 0;
@@ -63,7 +63,9 @@ export class VideoSeeker {
 
     // `onMiss` hears what happened when a long seek, or the first, ended with no new frame,
     // for the capture suite to report, since that's when a wrong frame can get through.
-    constructor(video, { signal, onMiss } = {}) {
+    // `settled` treats the first seek like any other, with no wait before it.
+    constructor(video, { signal, onMiss, settled = false } = {}) {
+        this.#settled = settled;
         this.#video = video;
         this.#signal = signal;
         this.#onMiss = onMiss;
@@ -127,6 +129,10 @@ export class VideoSeeker {
         return new Promise((resolve, reject) => {
             if (signal?.aborted) {
                 reject(captureAbortedError());
+                return;
+            }
+            if (video.error) {
+                reject(new VideoDecodeError(target));
                 return;
             }
 

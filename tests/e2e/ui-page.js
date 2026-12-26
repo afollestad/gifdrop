@@ -850,6 +850,61 @@ const TESTS = {
         await until(() => app.doc.body.dataset.screen === 'done', 'the result', 60000);
     },
 
+    async 'damage in one part of a video leaves the rest usable'(app) {
+        pick(app, await fixture('barcode-damaged.mp4'));
+        await waitForEditing(app);
+        const { dataset } = app.doc.body;
+        const convertTo = async (end) => {
+            setField(app, app.byId('trim-end-text'), end);
+            app.byId('convert-button').click();
+            await until(() => dataset.screen === 'converting', 'the conversion');
+            await until(() => dataset.screen !== 'converting', 'it to end', 60000);
+        };
+        for (const end of ['0:02.0', '0:03.3']) {
+            await convertTo(end);
+            equal(dataset.screen, 'done', `the good part converts to ${end}, after the check of its end`);
+            app.byId('adjust-button').click();
+        }
+
+        // A browser that reads past the damage gets a GIF here too.
+        await convertTo('0:04.0');
+        app.byId(dataset.screen === 'error' ? 'error-dismiss' : 'adjust-button').click();
+        await until(() => dataset.screen === 'editing', 'the editor');
+        await convertTo('0:02.0');
+        equal(dataset.screen, 'done', 'and after a conversion that met the damage');
+        app.byId('adjust-button').click();
+
+        const preview = app.doc.querySelector('.stage-preview');
+        for (let time = 4; time > 2.9; time -= .05) {
+            setRange(app, app.byId('trim-end'), time);
+            await pause(16);
+        }
+        setRange(app, app.byId('trim-start'), 1);
+        await until(() => !preview.error && !preview.seeking && Math.abs(preview.currentTime - 1) < .1, 'the preview to follow the trim after a drag over the damage');
+        equal(app.byId('trim-start-text').value, '0:01.0', 'the trim stays right');
+
+        // Decoding ahead from here meets the damage, and the next seek takes the blame.
+        setRange(app, app.byId('trim-end'), 3.3);
+        await pause(500);
+        app.byId('play-toggle').click();
+        await until(() => !preview.paused && preview.currentTime > 1.5 && preview.currentTime < 3, 'the good part to play');
+
+        setRange(app, app.byId('trim-end'), 4);
+        app.byId('play-toggle').click();
+        let still = 0;
+        await until(() => {
+            // It's also paused for a moment before it tries again.
+            still = preview.paused ? still + 1 : 0;
+            return still > 20 || preview.currentTime > 3.6;
+        }, 'the preview to stop at the damage, or play past it');
+        setRange(app, app.byId('trim-end'), 3.3);
+        await pause(500);
+        setRange(app, app.byId('trim-start'), .5);
+        await until(() => !preview.error && !preview.seeking && Math.abs(preview.currentTime - .5) < .1, 'the preview to follow the trim again');
+        await pause(300);
+        assert(preview.paused, 'moving the trim never starts the preview');
+    },
+
     async 'the time left ignores the wait for an earlier check of the video'(app) {
         // Checking that this one plays to its end takes seconds, since it doesn't.
         pick(app, await fixture('barcode-cutoff.mp4'));

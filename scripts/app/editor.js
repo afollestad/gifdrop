@@ -175,7 +175,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
 
     function pausePreview() {
         if (!session) return;
-        session.preview.pause();
+        session.pausePreview();
         setPlaying(false);
     }
 
@@ -186,7 +186,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
             return;
         }
         if (preview.currentTime < settings.trimStart || preview.currentTime >= settings.trimEnd) {
-            preview.currentTime = settings.trimStart;
+            session.jumpPreview(settings.trimStart);
         }
         preview.playbackRate = settings.speed;
         preview.play().catch(() => setPlaying(false));
@@ -195,11 +195,12 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
     // Picture-in-picture and the system can play or pause the preview too, so the button
     // follows its events. Reaching the end pauses it as well, just before `ended`, and only
     // `video.ended` tells that pause from someone's, so nothing may rewind before then.
-    // Loading can play it before there are settings, and it can reach its end while paused,
+    // Opening can play it before there are settings, and it can reach its end while paused,
     // which isn't a request to play.
     function bindPlayback(owner) {
         const video = owner.preview;
-        for (const change of ['play', 'pause']) {
+        // Loading a damaged video again stops it without a `pause`.
+        for (const change of ['play', 'pause', 'emptied']) {
             video.addEventListener(change, () => {
                 if (owner !== session || !settings || video.ended) return;
                 setPlaying(!video.paused);
@@ -207,11 +208,11 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         }
         video.addEventListener('timeupdate', () => {
             if (owner !== session || !settings || !wantsPlaying || video.ended) return;
-            if (video.currentTime >= settings.trimEnd) video.currentTime = settings.trimStart;
+            if (video.currentTime >= settings.trimEnd) owner.jumpPreview(settings.trimStart);
         });
         video.addEventListener('ended', () => {
             if (owner !== session || !settings || !wantsPlaying) return;
-            video.currentTime = settings.trimStart;
+            owner.jumpPreview(settings.trimStart);
             video.play().catch(() => setPlaying(false));
         });
     }
@@ -244,7 +245,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         trim.setDuration(source.duration);
         renderTrim();
         crop.setVideoSize(source.videoWidth, source.videoHeight);
-        owner.preview.currentTime = 0;
+        owner.jumpPreview(0);
         renderCrop();
         els.stageLoading.hidden = true;
         els.unblockPanel.hidden = true;
