@@ -721,42 +721,59 @@ body[data-view="converting"] .crop-box {
 }
 
 /* Each handle's hit area sits inside the box, so the stage can't clip it when the crop
-   reaches the frame, with its visible square against the box's edge. */
+   reaches the frame, with its visible square against the box's edge. On a small crop they
+   stop at a third of the box, or they'd leave nothing in the middle to move it by. One too
+   small to touch, as a phone can show a crop of 16 pixels, spreads them past its edges,
+   with `::before` keeping the middle as large as they are. */
+.crop-box::before,
 .crop-handle {
-    --offset: calc(50% - var(--hit) / 2);
+    --edge: min(0px, (100% - var(--hit)) / 2);
+}
+
+.crop-box::before {
+    content: "";
     position: absolute;
-    width: var(--hit);
-    height: var(--hit);
+    inset: var(--edge);
+}
+
+.crop-handle {
+    --size: min(var(--hit), max(100%, var(--hit)) / 3);
+    --offset: calc(50% - var(--size) / 2);
+    position: absolute;
+    width: var(--size);
+    height: var(--size);
     touch-action: none;
 }
 
 .crop-handle::after {
+    --size: min(.7rem, 100%);
+    --offset: calc(50% - var(--size) / 2);
     content: "";
     position: absolute;
-    width: .7rem;
-    height: .7rem;
+    width: var(--size);
+    height: var(--size);
     border: 1px solid rgba(0, 0, 0, .5);
     border-radius: 2px;
     background: #fff;
 }
 
-.crop-handle[data-handle="nw"] { left: 0; top: 0; cursor: nwse-resize; }
-.crop-handle[data-handle="n"] { left: var(--offset); top: 0; cursor: ns-resize; }
-.crop-handle[data-handle="ne"] { right: 0; top: 0; cursor: nesw-resize; }
-.crop-handle[data-handle="e"] { right: 0; top: var(--offset); cursor: ew-resize; }
-.crop-handle[data-handle="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
-.crop-handle[data-handle="s"] { left: var(--offset); bottom: 0; cursor: ns-resize; }
-.crop-handle[data-handle="sw"] { left: 0; bottom: 0; cursor: nesw-resize; }
-.crop-handle[data-handle="w"] { left: 0; top: var(--offset); cursor: ew-resize; }
+.crop-handle[data-handle="nw"] { left: var(--edge); top: var(--edge); cursor: nwse-resize; }
+.crop-handle[data-handle="n"] { left: var(--offset); top: var(--edge); cursor: ns-resize; }
+.crop-handle[data-handle="ne"] { right: var(--edge); top: var(--edge); cursor: nesw-resize; }
+.crop-handle[data-handle="e"] { right: var(--edge); top: var(--offset); cursor: ew-resize; }
+.crop-handle[data-handle="se"] { right: var(--edge); bottom: var(--edge); cursor: nwse-resize; }
+.crop-handle[data-handle="s"] { left: var(--offset); bottom: var(--edge); cursor: ns-resize; }
+.crop-handle[data-handle="sw"] { left: var(--edge); bottom: var(--edge); cursor: nesw-resize; }
+.crop-handle[data-handle="w"] { left: var(--edge); top: var(--offset); cursor: ew-resize; }
 
 .crop-handle[data-handle="nw"]::after { left: 0; top: 0; }
-.crop-handle[data-handle="n"]::after { left: calc(50% - .35rem); top: 0; }
+.crop-handle[data-handle="n"]::after { left: var(--offset); top: 0; }
 .crop-handle[data-handle="ne"]::after { right: 0; top: 0; }
-.crop-handle[data-handle="e"]::after { right: 0; top: calc(50% - .35rem); }
+.crop-handle[data-handle="e"]::after { right: 0; top: var(--offset); }
 .crop-handle[data-handle="se"]::after { right: 0; bottom: 0; }
-.crop-handle[data-handle="s"]::after { left: calc(50% - .35rem); bottom: 0; }
+.crop-handle[data-handle="s"]::after { left: var(--offset); bottom: 0; }
 .crop-handle[data-handle="sw"]::after { left: 0; bottom: 0; }
-.crop-handle[data-handle="w"]::after { left: 0; top: calc(50% - .35rem); }
+.crop-handle[data-handle="w"]::after { left: 0; top: var(--offset); }
 
 /* Trim ------------------------------------------------------------------- */
 

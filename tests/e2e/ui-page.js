@@ -554,6 +554,43 @@ const TESTS = {
         equal(app.byId('crop-height').value, '180', 'and half the height');
     },
 
+    async 'a small crop on a phone can be moved by its middle and resized by every handle'(app) {
+        const frameWidth = frame.style.width;
+        frame.style.width = '390px';
+        try {
+            pick(app, await fixture('barcode.mp4'));
+            await waitForEditing(app);
+            choose(app, 'aspect', 'free');
+            const box = app.byId('crop-box');
+            const handles = [...box.querySelectorAll('[data-handle]')];
+            const hit = handles[0].getBoundingClientRect();
+            equal(`${hit.width} × ${hit.height}`, '44 × 44', 'a full-size target when there is room');
+
+            // The second is the smallest there can be.
+            for (const [cropWidth, cropHeight] of [['160', '120'], ['16', '16']]) {
+                setField(app, app.byId('crop-width'), cropWidth);
+                setField(app, app.byId('crop-height'), cropHeight);
+                setField(app, app.byId('crop-x'), '280');
+                setField(app, app.byId('crop-y'), '150');
+                box.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const { left, top, width, height } = box.getBoundingClientRect();
+                // Shares of the way from the middle to the edge, or to that of a touch target if it's wider.
+                const at = (x, y) => app.doc.elementFromPoint(left + width / 2 + x * Math.max(width, 44) / 2, top + height / 2 + y * Math.max(height, 44) / 2);
+                const size = `${cropWidth} × ${cropHeight}`;
+                equal(at(.25, .25), box, `the middle of ${size} moves it`);
+                const across = { w: -.8, e: .8 };
+                const down = { n: -.8, s: .8 };
+                for (const handle of handles) {
+                    const name = handle.dataset.handle;
+                    const [vertical, horizontal] = name.length === 2 ? name : [name, name];
+                    equal(at(across[horizontal] ?? 0, down[vertical] ?? 0), handle, `the ${name} handle of ${size} is in reach`);
+                }
+            }
+        } finally {
+            frame.style.width = frameWidth;
+        }
+    },
+
     async 'an escape during a drag puts the crop back'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
