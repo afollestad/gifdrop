@@ -54,7 +54,9 @@ encode -f lavfi -i "$(barcode 640x360 40 4)" -frames:v 1 -c:v libvpx-vp9 -crf 12
 # frame number 5, since 0 reads the same as nothing showing.
 LATE_VIDEO=(-f lavfi -i "sine=frequency=440:duration=4" -f lavfi -i "$(barcode 640x360 40 4)" -vf "trim=start_frame=5,setpts=PTS-STARTPTS+0.6/TB")
 VP9_OPUS=(-c:v libvpx-vp9 -crf 12 -b:v 0 -deadline realtime -cpu-used 8 -pix_fmt yuv420p -c:a libopus)
-encode "${LATE_VIDEO[@]}" "${X264[@]}" -g 30 -c:a aac barcode-late.mp4
+# Firefox reads an MP4's delay in the track's units rather than the movie's, until it takes in
+# mp4parse-rust's d3a9abfc, so here they're the same.
+encode "${LATE_VIDEO[@]}" "${X264[@]}" -g 30 -c:a aac -movie_timescale 15360 barcode-late.mp4
 encode "${LATE_VIDEO[@]}" "${VP9_OPUS[@]}" barcode-late.webm
 encode "${LATE_VIDEO[@]}" "${VP9_OPUS[@]}" -f webm - > barcode-late-noduration.webm
 
