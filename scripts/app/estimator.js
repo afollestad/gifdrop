@@ -9,7 +9,7 @@ import { captureAbortedError } from './video-seeker.js';
 // Resolves with `low`, `high` and `exact` from estimateSize, in bytes, and whether the
 // samples had `transparent` pixels. `quality` matters, `loop` only for the return trip,
 // which estimateSize works out, so this is always encoded as a plain loop.
-export async function estimate({ video, plan, crop, size, quality, loop, signal }) {
+export async function estimate({ video, source, plan, crop, size, quality, loop, signal }) {
     const { times, delays } = plan;
     const encoder = new EncoderClient();
     const onAbort = () => encoder.terminate(captureAbortedError());
@@ -17,9 +17,9 @@ export async function estimate({ video, plan, crop, size, quality, loop, signal 
     try {
         signal?.throwIfAborted();
         await encoder.start(encoderConfig({ size, quality, loop: 'forever' }));
-        const alpha = await samplePalette({ video, encoder, times, crop, size, signal });
+        const alpha = await samplePalette({ video, source, encoder, times, crop, size, signal });
 
-        const grabber = new FrameGrabber(video, { crop, ...size, alpha, signal });
+        const grabber = new FrameGrabber(video, { source, crop, ...size, alpha, signal });
         for (const index of estimateFrameIndices(times.length)) {
             await encoder.addFrame(await grabber.grab(times[index]), delays[index]);
         }

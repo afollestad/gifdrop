@@ -25,6 +25,8 @@ function makeVideo(className, label) {
 }
 
 export class VideoSession {
+    // From loadVideo, once open.
+    source = null;
     #url;
     #queue = Promise.resolve();
     #waitingSeek = null;
@@ -42,13 +44,13 @@ export class VideoSession {
 
     // Both load together, so a tap can unlock both at once if it comes to that.
     // Resolves when both are ready, and rejects with the first failure.
-    open() {
-        return Promise.all([loadVideo(this.preview, this.#url), loadVideo(this.capture, this.#url)]);
+    async open() {
+        [this.source] = await Promise.all([loadVideo(this.preview, this.#url), loadVideo(this.capture, this.#url)]);
     }
 
     // For a load that failed as blocked, called directly from a tap's handler.
-    resume() {
-        return Promise.all([resumeBlockedLoad(this.preview), resumeBlockedLoad(this.capture)]);
+    async resume() {
+        [this.source] = await Promise.all([resumeBlockedLoad(this.preview), resumeBlockedLoad(this.capture)]);
     }
 
     get isHdr() {
@@ -70,11 +72,12 @@ export class VideoSession {
     // a video that hasn't painted yet reads as transparent.
     firstFrameHasTransparency() {
         return this.runCapture(async () => {
-            const { videoWidth, videoHeight } = this.capture;
+            const { source } = this;
+            const { videoWidth, videoHeight } = source;
             const width = Math.min(videoWidth, PROBE_WIDTH);
             const height = Math.max(1, Math.round(width * videoHeight / videoWidth));
             const crop = fullCrop(videoWidth, videoHeight);
-            const grabber = new FrameGrabber(this.capture, { crop, width, height, alpha: true, signal: this.#closing.signal });
+            const grabber = new FrameGrabber(this.capture, { source, crop, width, height, alpha: true, signal: this.#closing.signal });
             return hasTransparency((await grabber.grab(0)).data);
         });
     }

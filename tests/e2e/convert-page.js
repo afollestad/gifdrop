@@ -38,11 +38,11 @@ async function openFixture(src) {
     };
 }
 
-function settingsFor(testCase, video) {
-    const crop = testCase.crop ?? fullCrop(video.videoWidth, video.videoHeight);
+function settingsFor(testCase, source) {
+    const crop = testCase.crop ?? fullCrop(source.videoWidth, source.videoHeight);
     const settings = {
         trimStart: testCase.trimStart ?? 0,
-        trimEnd: testCase.trimEnd ?? Math.floor(video.duration),
+        trimEnd: testCase.trimEnd ?? Math.floor(source.duration),
         fps: testCase.fps ?? 15,
         speed: testCase.speed ?? 1,
         loop: testCase.loop ?? 'forever',
@@ -60,8 +60,8 @@ async function runCase(testCase, index) {
     const result = { name: testCase.name, index, noBarcode: Boolean(testCase.noBarcode), axis: testCase.axis, alpha: Boolean(testCase.alpha), expectFrames: testCase.expectFrames, expectExact: testCase.expectExact };
     const { video, url, close } = await openFixture(testCase.src ?? 'barcode.mp4');
     try {
-        await loadVideo(video, url);
-        const settings = settingsFor(testCase, video);
+        const source = await loadVideo(video, url);
+        const settings = settingsFor(testCase, source);
         const { plan, size, crop, quality, loop } = settings;
         Object.assign(result, {
             settings: { trimStart: settings.trimStart, trimEnd: settings.trimEnd, fps: settings.fps, speed: settings.speed, loop },
@@ -70,13 +70,13 @@ async function runCase(testCase, index) {
 
         if (testCase.estimate) {
             const began = performance.now();
-            result.estimate = await estimate({ video, plan, crop, size, quality, loop });
+            result.estimate = await estimate({ video, source, plan, crop, size, quality, loop });
             result.estimateSeconds = Number(((performance.now() - began) / 1000).toFixed(2));
         }
 
         let lastProgress = null;
         const began = performance.now();
-        const output = await convert({ video, plan, crop, size, quality, loop, onProgress: (progress) => { lastProgress = progress; } });
+        const output = await convert({ video, source, plan, crop, size, quality, loop, onProgress: (progress) => { lastProgress = progress; } });
         result.seconds = Number(((performance.now() - began) / 1000).toFixed(2));
         result.bytes = output.bytes;
         result.blobBytes = output.blob.size;
@@ -104,13 +104,13 @@ async function checkCancelling() {
     const result = { name: 'cancelled partway', skipCheck: true };
     const { video, url, close } = await openFixture('barcode.mp4');
     try {
-        await loadVideo(video, url);
-        const { plan, size, crop, quality, loop } = settingsFor({}, video);
+        const source = await loadVideo(video, url);
+        const { plan, size, crop, quality, loop } = settingsFor({}, source);
         const controller = new AbortController();
         let stepsAtAbort = 0;
         let stepsAfterwards = 0;
         const job = convert({
-            video, plan, crop, size, quality, loop,
+            video, source, plan, crop, size, quality, loop,
             signal: controller.signal,
             onProgress: ({ done }) => {
                 if (controller.signal.aborted) stepsAfterwards++;
@@ -126,7 +126,7 @@ async function checkCancelling() {
         } catch (error) {
             errorName = error.name;
         }
-        const again = await convert({ video, plan, crop, size, quality, loop });
+        const again = await convert({ video, source, plan, crop, size, quality, loop });
         const ok = errorName === 'AbortError' && stepsAtAbort === 40 && stepsAfterwards <= 1 && again.frames === plan.times.length;
         result.status = ok ? 'pass' : 'FAIL';
         result.detail = `${errorName} at step ${stepsAtAbort}, ${stepsAfterwards} steps after, then ${again.frames} frames`;
@@ -144,14 +144,14 @@ async function checkAlreadyCancelled() {
     const result = { name: 'cancelled before starting', skipCheck: true };
     const { video, url, close } = await openFixture('barcode.mp4');
     try {
-        await loadVideo(video, url);
-        const { plan, size, crop, quality, loop } = settingsFor({}, video);
+        const source = await loadVideo(video, url);
+        const { plan, size, crop, quality, loop } = settingsFor({}, source);
         const controller = new AbortController();
         controller.abort();
         let steps = 0;
         let errorName = 'none';
         try {
-            await convert({ video, plan, crop, size, quality, loop, signal: controller.signal, onProgress: () => { steps++; } });
+            await convert({ video, source, plan, crop, size, quality, loop, signal: controller.signal, onProgress: () => { steps++; } });
         } catch (error) {
             errorName = error.name;
         }

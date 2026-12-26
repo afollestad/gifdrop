@@ -132,11 +132,11 @@ async function captureAll(video, testCase, grabber, wrong, readAgain) {
 async function loadWithRefusedPlay(video, url) {
     video.play = () => Promise.reject(new DOMException('Refused', 'NotAllowedError'));
     try {
-        await loadVideo(video, url);
+        return await loadVideo(video, url);
     } catch (error) {
         if (error.reason !== 'blocked') throw error;
         delete video.play;
-        await resumeBlockedLoad(video);
+        return resumeBlockedLoad(video);
     }
 }
 
@@ -151,10 +151,10 @@ async function runCase(testCase) {
     if (testCase.noFrameCallback) video.requestVideoFrameCallback = undefined;
     const refusals = testCase.refuseAcceleratedReads ? refuseAcceleratedReads() : null;
     try {
-        if (testCase.refusePlay) await loadWithRefusedPlay(video, url);
-        else await loadVideo(video, url);
-        result.size = [video.videoWidth, video.videoHeight];
-        const sizeOk = !testCase.expectSize || (video.videoWidth === testCase.expectSize[0] && video.videoHeight === testCase.expectSize[1]);
+        const source = await (testCase.refusePlay ? loadWithRefusedPlay(video, url) : loadVideo(video, url));
+        const { videoWidth, videoHeight } = source;
+        result.size = [videoWidth, videoHeight];
+        const sizeOk = !testCase.expectSize || (videoWidth === testCase.expectSize[0] && videoHeight === testCase.expectSize[1]);
 
         if (preview) result.previewPlaying = await startPreview(preview, url);
 
@@ -176,9 +176,10 @@ async function runCase(testCase) {
 
         const outputWidth = testCase.outputWidth ?? 320;
         const frameSize = {
-            crop: { x: 0, y: 0, width: video.videoWidth, height: video.videoHeight },
+            source,
+            crop: { x: 0, y: 0, width: videoWidth, height: videoHeight },
             width: outputWidth,
-            height: Math.round(outputWidth * video.videoHeight / video.videoWidth),
+            height: Math.round(outputWidth * videoHeight / videoWidth),
             alpha: testCase.alpha,
         };
         const makeGrabber = () => new FrameGrabber(video, { ...frameSize, onMiss });

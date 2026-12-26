@@ -20,6 +20,7 @@ export const CONVERT_CASES = [
     { name: 'rotated', src: 'barcode-rotated.mp4', axis: 'height', width: 180 },
     { name: 'long GOP from 10s', src: 'barcode-longgop.mp4', trimStart: 10, trimEnd: 12 },
     { name: 'vp9', src: 'barcode.webm', optionalCodec: true },
+    { name: 'doubles in size partway', src: 'barcode-resized.webm', optionalCodec: true, crop: { x: 0, y: 45, width: 320, height: 90 } },
     { name: 'hevc', src: 'barcode-hevc.mp4', optionalCodec: true },
     { name: 'vp9 alpha', src: 'barcode-alpha.webm', alpha: true, optionalCodec: true, estimate: true },
     { name: 'hevc alpha', src: 'barcode-alpha.mov', alpha: true, optionalCodec: true, estimate: true },

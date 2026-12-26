@@ -51,13 +51,13 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         length: els.trimLength,
         onChange: whileEditable((trimStart, trimEnd, moved) => {
             pausePreview();
-            settings = clampTrim({ ...settings, trimStart, trimEnd }, session.preview.duration, moved);
+            settings = clampTrim({ ...settings, trimStart, trimEnd }, session.source.duration, moved);
             renderTrim();
             session.seekPreview(moved === 'start' ? settings.trimStart : settings.trimEnd);
             refresh();
         }, renderTrim),
         onSlide: whileEditable((trimStart) => {
-            const moved = slideTrim(settings, trimStart, session.preview.duration);
+            const moved = slideTrim(settings, trimStart, session.source.duration);
             if (moved.trimStart === settings.trimStart) return;
             pausePreview();
             settings = moved;
@@ -75,12 +75,12 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         announcer: els.cropAnnouncer,
         aspectGroup: els.aspectOptions,
         onCrop: whileEditable((next) => {
-            settings = withCrop(settings, next, videoSize());
+            settings = withCrop(settings, next, session.source);
             renderCrop();
             refresh();
         }, renderCrop),
         onAspect: whileEditable((aspect) => {
-            settings = withAspect(settings, aspect, videoSize());
+            settings = withAspect(settings, aspect, session.source);
             renderCrop();
             refresh();
         }, renderCrop),
@@ -90,7 +90,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         els: els.controls,
         onChange: whileEditable(({ width, ...change }) => {
             const changed = width === undefined ? settings : withOutputWidth(settings, width);
-            settings = clampTrim({ ...changed, ...change }, session.preview.duration, 'end');
+            settings = clampTrim({ ...changed, ...change }, session.source.duration, 'end');
             session.preview.playbackRate = settings.speed;
             renderTrim();
             refresh();
@@ -99,10 +99,6 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
     });
 
     const result = createResult({ els: els.result, prefersReducedMotion });
-
-    function videoSize() {
-        return { videoWidth: session.preview.videoWidth, videoHeight: session.preview.videoHeight };
-    }
 
     function renderTrim() {
         trim.setRange(settings.trimStart, settings.trimEnd);
@@ -157,7 +153,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         try {
             const range = await owner.runCapture(() => {
                 job.signal.throwIfAborted();
-                return estimate({ video: owner.capture, plan, crop: cropRect, size, quality, loop, signal: job.signal });
+                return estimate({ video: owner.capture, source: owner.source, plan, crop: cropRect, size, quality, loop, signal: job.signal });
             });
             if (job.signal.aborted || owner !== session) return;
             if (range.transparent) showTransparency(owner);
@@ -222,8 +218,8 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
 
     els.playToggle.addEventListener('click', () => togglePreview());
 
-    function applyAspectRatio(video) {
-        els.stageFrame.style.setProperty('--video-aspect', video.videoWidth / video.videoHeight);
+    function applyAspectRatio({ videoWidth, videoHeight }) {
+        els.stageFrame.style.setProperty('--video-aspect', videoWidth / videoHeight);
     }
 
     // The checkerboard behind the preview only ever goes on, from whichever finds
@@ -240,15 +236,15 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
 
     function afterOpen(owner) {
         if (owner !== session) return;
-        const video = owner.preview;
-        applyAspectRatio(video);
-        settings = initialSettings(video);
+        const { source } = owner;
+        applyAspectRatio(source);
+        settings = initialSettings(source);
         notices = owner.isHdr ? [HDR_NOTICE] : [];
         lastEstimate = null;
-        trim.setDuration(video.duration);
+        trim.setDuration(source.duration);
         renderTrim();
-        crop.setVideoSize(video.videoWidth, video.videoHeight);
-        video.currentTime = 0;
+        crop.setVideoSize(source.videoWidth, source.videoHeight);
+        owner.preview.currentTime = 0;
         renderCrop();
         els.stageLoading.hidden = true;
         els.unblockPanel.hidden = true;
@@ -317,6 +313,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
                 job.signal.throwIfAborted();
                 return convert({
                     video: owner.capture,
+                    source: owner.source,
                     plan,
                     crop: cropRect,
                     size,

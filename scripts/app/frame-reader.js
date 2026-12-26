@@ -21,6 +21,7 @@ function makeContext(width, height, alpha, willReadFrequently = false) {
 }
 
 export class FrameReader {
+    #source;
     #crop;
     #width;
     #height;
@@ -29,20 +30,15 @@ export class FrameReader {
     #alpha;
     #software = false;
 
-    // `crop` is in the video's display pixels, as videoWidth and videoHeight
-    // report them, so rotation and non-square pixels are already applied.
-    constructor({ crop, width, height, alpha = false }) {
+    // `crop` is in the display pixels of `source`, from loadVideo, so rotation and non-square
+    // pixels are already applied.
+    constructor({ source, crop, width, height, alpha = false }) {
+        this.#source = source;
         this.#crop = crop;
         this.#width = width;
         this.#height = height;
         this.#alpha = alpha;
         this.#output = makeContext(width, height, alpha);
-
-        // Browsers differ in how far imageSmoothingQuality goes, so a large
-        // reduction steps through twice the output size to match across them.
-        if (crop.width / width > MAX_DIRECT_REDUCTION || crop.height / height > MAX_DIRECT_REDUCTION) {
-            this.#intermediate = makeContext(width * 2, height * 2, alpha);
-        }
     }
 
     read(video) {
@@ -58,18 +54,24 @@ export class FrameReader {
             if (error?.name !== 'InvalidStateError' || this.#software) throw error;
             this.#software = true;
             this.#output = makeContext(this.#width, this.#height, this.#alpha, true);
-            if (this.#intermediate) {
-                const { width, height } = this.#intermediate.canvas;
-                this.#intermediate = makeContext(width, height, this.#alpha, true);
-            }
+            this.#intermediate = null;
             this.#draw(video);
             return this.#output.getImageData(0, 0, this.#width, this.#height);
         }
     }
 
     #draw(video) {
-        const { x, y, width, height } = this.#crop;
-        if (this.#intermediate) {
+        // A recording's frames can change size partway, as when its window is resized.
+        const scaleX = video.videoWidth / this.#source.videoWidth;
+        const scaleY = video.videoHeight / this.#source.videoHeight;
+        const x = this.#crop.x * scaleX;
+        const y = this.#crop.y * scaleY;
+        const width = this.#crop.width * scaleX;
+        const height = this.#crop.height * scaleY;
+        // Browsers differ in how far imageSmoothingQuality goes, so a large reduction steps
+        // through twice the output size to match across them.
+        if (width / this.#width > MAX_DIRECT_REDUCTION || height / this.#height > MAX_DIRECT_REDUCTION) {
+            this.#intermediate ??= makeContext(this.#width * 2, this.#height * 2, this.#alpha, this.#software);
             const { canvas } = this.#intermediate;
             this.#clear(this.#intermediate);
             this.#intermediate.drawImage(video, x, y, width, height, 0, 0, canvas.width, canvas.height);

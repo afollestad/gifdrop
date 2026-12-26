@@ -119,6 +119,12 @@ async function resolveDuration(video) {
     if (video.duration === 0) throw new VideoLoadError('no-length', 'The video has no length');
 }
 
+// A video's own size can change as it plays, so crops are measured in the one it opened at.
+function describeSource({ duration, videoWidth, videoHeight }) {
+    return { duration, videoWidth, videoHeight };
+}
+
+// Resolves with the video's `source`, which stays as it is while the video plays and seeks.
 export async function loadVideo(video, url) {
     video.muted = true;
     video.playsInline = true;
@@ -134,6 +140,7 @@ export async function loadVideo(video, url) {
 
     await ensureFrameData(video);
     await resolveDuration(video);
+    return describeSource(video);
 }
 
 // Whether the picture is HDR, in which case the browser tone-maps it down for the
@@ -155,6 +162,7 @@ export function isHdr(video) {
 export async function resumeBlockedLoad(video) {
     await playForFrameData(video);
     await resolveDuration(video);
+    return describeSource(video);
 }
 
 // Decoders are scarce on phones, and revoking a URL doesn't free one, so this

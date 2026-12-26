@@ -48,10 +48,10 @@ try {
     const url = URL.createObjectURL(new File([blob], 'footage', { type: blob.type }));
 
     const began = performance.now();
-    await loadVideo(video, url);
+    const source = await loadVideo(video, url);
     report.loadSeconds = seconds(began);
-    report.size = [video.videoWidth, video.videoHeight];
-    report.duration = video.duration;
+    report.size = [source.videoWidth, source.videoHeight];
+    report.duration = source.duration;
     report.hdr = isHdr(video);
 
     const checked = performance.now();
@@ -59,23 +59,23 @@ try {
     report.seekCheckSeconds = seconds(checked);
     log(JSON.stringify(report));
 
-    const crop = fullCrop(video.videoWidth, video.videoHeight);
-    const defaultWidth = initialSettings(video).width;
+    const crop = fullCrop(source.videoWidth, source.videoHeight);
+    const defaultWidth = initialSettings(source).width;
     for (const [index, setting] of SETTINGS.entries()) {
         const { name, width, quality, loop = 'forever', speed = 1, fps = 15 } = setting;
-        const trimStart = (setting.start ?? 0) * video.duration;
-        const trimEnd = Math.min(video.duration, trimStart + setting.seconds);
+        const trimStart = (setting.start ?? 0) * source.duration;
+        const trimEnd = Math.min(source.duration, trimStart + setting.seconds);
         const plan = planFrames({ trimStart, trimEnd, fps, speed });
         const size = outputSize(crop, width ?? defaultWidth, SIZE_LIMITS);
         const result = { name, index, size, loop, planned: plan.times.length };
         log(`Running ${name}...`);
         try {
             const estimated = performance.now();
-            result.estimate = await estimate({ video, plan, crop, size, quality, loop });
+            result.estimate = await estimate({ video, source, plan, crop, size, quality, loop });
             result.estimateSeconds = seconds(estimated);
 
             const converted = performance.now();
-            const output = await convert({ video, plan, crop, size, quality, loop });
+            const output = await convert({ video, source, plan, crop, size, quality, loop });
             result.seconds = seconds(converted);
             result.bytes = output.bytes;
             result.frames = output.frames;

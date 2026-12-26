@@ -21,8 +21,8 @@ export function sampleSize({ width, height }) {
 // Captures sampled frames into the encoder and builds its palette. Samples are read
 // with transparency, and resolves with whether they had any, so that frames are read
 // with it only then. Transparency found only between samples is lost.
-export async function samplePalette({ video, encoder, times, crop, size, signal, onPaused, onResumed, onStep }) {
-    const grabber = new FrameGrabber(video, { crop, ...sampleSize(size), alpha: true, signal, onPaused, onResumed });
+export async function samplePalette({ video, source, encoder, times, crop, size, signal, onPaused, onResumed, onStep }) {
+    const grabber = new FrameGrabber(video, { source, crop, ...sampleSize(size), alpha: true, signal, onPaused, onResumed });
     for (const index of evenlySpacedIndices(times.length, MAX_PALETTE_SAMPLES)) {
         await encoder.addSample(await grabber.grab(times[index]));
         onStep?.();
@@ -31,12 +31,12 @@ export async function samplePalette({ video, encoder, times, crop, size, signal,
     return transparent;
 }
 
-// `plan` is from planFrames. `onProgress` gets `done` and `total` steps and the bytes
-// written so far. Resolves with the GIF, the `seconds` one pass of it plays, and whether
-// it shows any `transparent` pixels.
+// `source` is from loadVideo and `plan` from planFrames. `onProgress` gets `done` and
+// `total` steps and the bytes written so far. Resolves with the GIF, the `seconds` one
+// pass of it plays, and whether it shows any `transparent` pixels.
 // Rejects with an AbortError if `signal` aborts, or EncoderError, SeekStalledError or
 // VideoDecodeError otherwise.
-export async function convert({ video, plan, crop, size, quality, loop, signal, onProgress, onPaused, onResumed }) {
+export async function convert({ video, source, plan, crop, size, quality, loop, signal, onProgress, onPaused, onResumed }) {
     const { times, delays } = plan;
     const samples = Math.min(times.length, MAX_PALETTE_SAMPLES);
     const total = samples + times.length;
@@ -52,9 +52,9 @@ export async function convert({ video, plan, crop, size, quality, loop, signal, 
     try {
         signal?.throwIfAborted();
         await encoder.start(encoderConfig({ size, quality, loop }));
-        const alpha = await samplePalette({ video, encoder, times, crop, size, signal, onPaused, onResumed, onStep: step });
+        const alpha = await samplePalette({ video, source, encoder, times, crop, size, signal, onPaused, onResumed, onStep: step });
 
-        const grabber = new FrameGrabber(video, { crop, ...size, alpha, signal, onPaused, onResumed });
+        const grabber = new FrameGrabber(video, { source, crop, ...size, alpha, signal, onPaused, onResumed });
         for (let i = 0; i < times.length; i++) {
             await encoder.addFrame(await grabber.grab(times[i]), delays[i]);
             step();

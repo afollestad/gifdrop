@@ -50,6 +50,13 @@ encode -f lavfi -i "$(barcode 640x360 40 4)" -c:v libvpx-vp9 -crf 12 -b:v 0 -dea
 # The same, with a single frame, which Chrome works out to have no length at all.
 encode -f lavfi -i "$(barcode 640x360 40 4)" -frames:v 1 -c:v libvpx-vp9 -crf 12 -b:v 0 -pix_fmt yuv420p -f webm - > one-frame.webm
 
+# Doubles in size at 2 seconds, as a recording of a window does when the window is resized.
+encode -f lavfi -i "$(barcode 320x180 20 2)" -c:v libvpx-vp9 -crf 12 -b:v 0 -deadline realtime -cpu-used 8 -pix_fmt yuv420p resized-1.webm
+encode -f lavfi -i "$(barcode 640x360 40 4)" -vf "trim=start=2,setpts=PTS-STARTPTS" -c:v libvpx-vp9 -crf 12 -b:v 0 -deadline realtime -cpu-used 8 -pix_fmt yuv420p resized-2.webm
+printf 'file %s\n' resized-1.webm resized-2.webm > resized.txt
+encode -f concat -i resized.txt -c copy barcode-resized.webm
+rm resized-1.webm resized-2.webm resized.txt
+
 # A barcode that takes real work to decode, with heavy noise in a higher bitrate and
 # distant keyframes. The cells stay readable, but timing is closer to real video.
 encode -f lavfi -i "$(barcode 1280x720 80 8),noise=c0s=30:c1s=10:c2s=10:allf=t" -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -g 90 -bf 2 barcode-noisy.mp4
