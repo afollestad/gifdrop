@@ -9,7 +9,8 @@ let worker;
 class FakeWorker {
     sent = [];
 
-    constructor() {
+    constructor(url) {
+        this.url = url;
         worker = this;
     }
 
@@ -45,6 +46,11 @@ test('frames wait for room once enough are in flight, and then go in order', asy
     worker.reply();
     await Promise.all(sends);
     assert.deepEqual(worker.sent.map((message) => message.delay), [0, 1, 2, 3, 4, 5]);
+});
+
+test('the worker starts from a blob, so the page\'s policy holds it too', () => {
+    new EncoderClient();
+    assert.match(worker.url, /^blob:/);
 });
 
 test('reported bytes follow the replies', async () => {

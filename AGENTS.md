@@ -60,6 +60,8 @@ vendor/gifenc/               gifenc 1.0.3, unmodified
 
 Keep browser-free logic in pure modules so Node can test it, one responsibility per module. Feature-detect rather than sniffing user agents, and give a missing API a tested fallback.
 
+`index.html`'s Content-Security-Policy has the browser refuse uploads by the page and the encoder, so keep its `connect-src 'none'`. It's a safety net rather than a guarantee, since navigation and image URLs, for two, can still carry data out. Start any worker from a `blob:`, as `encoder-client.js` does. `worker-src` still needs `'self'`, since browsers check that worker's import against it. The policy is a `<meta>` because GitHub Pages can't send headers.
+
 ## Hard-won behavior
 
 Each of these was measured, and the code's comments say why. Don't simplify them away without rerunning the capture suite in every browser.

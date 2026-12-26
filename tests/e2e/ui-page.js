@@ -1101,16 +1101,35 @@ const TESTS = {
         }
     },
 
+    async 'neither the page nor its worker can send anything'({ win }) {
+        // Otherwise reported as an error in the page.
+        win.addEventListener('securitypolicyviolation', (event) => event.stopPropagation(), { capture: true });
+        const target = new URL('/report?name=leak', location.href).href;
+        const refused = await win.fetch(target).then(() => false, () => true);
+        assert(refused, 'the page is refused');
+
+        // Started as encoder-client.js starts its own.
+        const source = `fetch(${JSON.stringify(target)}).then(() => postMessage('sent'), () => postMessage('refused'));`;
+        const worker = new win.Worker(win.URL.createObjectURL(new win.Blob([source], { type: 'text/javascript' })), { type: 'module' });
+        const answer = await new Promise((resolve) => {
+            worker.onmessage = ({ data }) => resolve(data);
+            worker.onerror = () => resolve('did not start');
+        });
+        worker.terminate();
+        equal(answer, 'refused', 'the worker');
+    },
+
     // The title is below the header here, so it's the logo and the buttons that could meet.
     async 'the header stays clear on the empty screen, however large the text'(app) {
         await checkHeader(app, [[320, 100], [320, 150], [320, 200], [390, 150], [390, 200], [600, 100]]);
     },
 
     async 'support options fit beside a wide scrollbar'(app) {
-        // Force a non-overlay scrollbar even on Macs that hide it by default.
-        const style = app.doc.createElement('style');
-        style.textContent = 'html { overflow-y: scroll; } html::-webkit-scrollbar { width: 20px; }';
-        app.doc.head.append(style);
+        // Force a non-overlay scrollbar even on Macs that hide it by default. The page's policy
+        // blocks a <style>.
+        const sheet = new app.win.CSSStyleSheet();
+        sheet.replaceSync('html { overflow-y: scroll; } html::-webkit-scrollbar { width: 20px; }');
+        app.doc.adoptedStyleSheets = [sheet];
         await checkHeader(app, [[320, 150]]);
     },
 
@@ -1133,6 +1152,7 @@ for (const [name, run] of Object.entries(TESTS)) {
         const app = await openApp();
         app.win.addEventListener('error', (event) => pageErrors.push(`${name}: ${event.message}`));
         app.win.addEventListener('unhandledrejection', (event) => pageErrors.push(`${name}: ${event.reason}`));
+        app.doc.addEventListener('securitypolicyviolation', (event) => pageErrors.push(`${name}: ${event.effectiveDirective} blocked ${event.blockedURI}`));
         await run(app);
         result.status = 'pass';
         result.detail = `${Math.round(performance.now() - began)}ms`;

@@ -4,6 +4,17 @@
 
 const MAX_IN_FLIGHT = 4;
 
+// A worker started from its own URL isn't held to index.html's Content-Security-Policy, and
+// every frame passes through this one. One started from a `blob:` is.
+const WORKER_SOURCE = `import ${JSON.stringify(new URL('../worker/encoder-worker.js', import.meta.url))};`;
+
+let workerUrl = null;
+
+function startWorker() {
+    workerUrl ??= URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }));
+    return new Worker(workerUrl, { type: 'module' });
+}
+
 export class EncoderError extends Error {
     // `reason` is one of:
     //   too-large - the GIF passed its size limit
@@ -26,7 +37,7 @@ export class EncoderClient {
     #started = false;
 
     constructor() {
-        this.#worker = new Worker(new URL('../worker/encoder-worker.js', import.meta.url), { type: 'module' });
+        this.#worker = startWorker();
         this.#worker.onmessage = ({ data }) => this.#onMessage(data);
         this.#worker.onerror = (event) => {
             event.preventDefault();
