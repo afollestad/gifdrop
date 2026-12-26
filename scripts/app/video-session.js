@@ -10,6 +10,7 @@ import { canSeekNearEnd } from './video-seeker.js';
 import { isHdr, loadVideo, releaseVideo, resumeBlockedLoad } from './video-source.js';
 
 const PROBE_WIDTH = 160;
+const LOST_SEEKED_CHECK_MS = 250;
 
 function makeVideo(className, label) {
     const video = document.createElement('video');
@@ -26,8 +27,8 @@ function makeVideo(className, label) {
 export class VideoSession {
     #url;
     #queue = Promise.resolve();
-    #pendingSeek = null;
-    #seeking = false;
+    #waitingSeek = null;
+    #seekCheck = 0;
     #closing = new AbortController();
 
     constructor({ stage, file }) {
@@ -81,24 +82,25 @@ export class VideoSession {
     // Shows a moment in the preview. While a seek is underway only the latest request
     // is kept, so dragging never queues up seeks the video can't keep up with.
     seekPreview(time) {
-        if (this.#seeking) {
-            this.#pendingSeek = time;
-            return;
-        }
-        this.#seeking = true;
-        this.preview.currentTime = time;
+        this.#waitingSeek = time;
+        this.#seekNext();
     }
 
     #seekNext() {
-        this.#seeking = false;
-        if (this.#pendingSeek === null) return;
-        const time = this.#pendingSeek;
-        this.#pendingSeek = null;
-        this.seekPreview(time);
+        clearTimeout(this.#seekCheck);
+        if (this.#waitingSeek === null) return;
+        if (this.preview.seeking) {
+            // `seeked` gets here sooner, but browsers can drop it.
+            this.#seekCheck = setTimeout(() => this.#seekNext(), LOST_SEEKED_CHECK_MS);
+            return;
+        }
+        this.preview.currentTime = this.#waitingSeek;
+        this.#waitingSeek = null;
     }
 
     close() {
         this.#closing.abort();
+        clearTimeout(this.#seekCheck);
         for (const video of [this.preview, this.capture]) {
             releaseVideo(video);
             video.remove();

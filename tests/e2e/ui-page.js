@@ -397,6 +397,18 @@ const TESTS = {
         equal(Number(end.value), 0.5, 'the dragged end wins');
     },
 
+    async 'the preview still follows the trim after a seek goes unreported'(app) {
+        pick(app, await fixture('barcode.mp4'));
+        await waitForEditing(app);
+        const preview = app.doc.querySelector('.stage-preview');
+        await until(() => !preview.seeking, 'the preview to settle');
+        app.doc.addEventListener('seeked', (event) => {
+            if (event.target === preview) event.stopImmediatePropagation();
+        }, true);
+        for (const time of [1, 1.5, 2]) setRange(app, app.byId('trim-start'), time);
+        await until(() => Math.abs(preview.currentTime - 2) < .1, 'the preview to reach the last one');
+    },
+
     async 'the trimmed stretch can be dragged, keeping its length'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
