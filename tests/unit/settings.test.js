@@ -154,6 +154,6 @@ test('deriveOutput gives what the converter needs', () => {
 test('deriveOutput reports limits, using the estimate once there is one', () => {
     const long = { ...initialSettings(LANDSCAPE), trimEnd: 20, fps: 30, speed: 0.25, width: 480 };
     assert.equal(deriveOutput(long).errors.length, 1);
-    const big = deriveOutput(initialSettings(LANDSCAPE), { estimateUpperBytes: 20 * 1024 * 1024 });
+    const big = deriveOutput(initialSettings(LANDSCAPE), { estimate: { low: 12 * 1024 * 1024, high: 20 * 1024 * 1024 } });
     assert.match(big.warnings[0], /very large/);
 });

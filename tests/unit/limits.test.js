@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkOutput, QUALITY_PRESETS } from '../../scripts/app/limits.js';
 
+const MB = 1024 * 1024;
 const OK = { width: 480, height: 270, frames: 75, fps: 15, loop: 'forever' };
 
 test('checkOutput says nothing about ordinary settings', () => {
@@ -24,9 +25,18 @@ test('checkOutput rejects a boomerang too large to store', () => {
 });
 
 test('checkOutput gives only its most useful warning', () => {
-    const { warnings } = checkOutput({ ...OK, width: 1000, height: 562, fps: 30, frames: 150, estimateUpperBytes: 20 * 1024 * 1024 });
+    const { warnings } = checkOutput({ ...OK, width: 1000, height: 562, fps: 30, frames: 150, estimate: { low: 12 * MB, high: 20 * MB } });
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /width to 707/);
+});
+
+test('checkOutput warns when even a low estimate is over the limit', () => {
+    const warning = (low, high) => checkOutput({ ...OK, width: 1000, height: 400, frames: 900, estimate: { low: low * MB, high: high * MB } });
+    assert.match(warning(255, 326).warnings[0], /very large/);
+    const { errors, warnings } = warning(257, 328);
+    assert.deepEqual(errors, []);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /too large to finish.*width to 707/);
 });
 
 test('checkOutput warns about width and FPS on their own', () => {

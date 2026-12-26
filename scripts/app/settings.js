@@ -102,10 +102,10 @@ export function aspectNumber(aspect) {
 
 // Everything the settings imply: `plan` and `size` for the converter, and any `errors` or
 // `warnings`.
-export function deriveOutput(settings, { estimateUpperBytes = 0 } = {}) {
+export function deriveOutput(settings, { estimate = null } = {}) {
     const { trimStart, trimEnd, fps, speed, loop, crop, width } = settings;
     const plan = planFrames({ trimStart, trimEnd, fps, speed });
     const size = outputSize(crop, width, SIZE_LIMITS);
-    const { errors, warnings } = checkOutput({ ...size, frames: plan.times.length, fps, loop, estimateUpperBytes, start: startSize(crop) });
+    const { errors, warnings } = checkOutput({ ...size, frames: plan.times.length, fps, loop, estimate, start: startSize(crop) });
     return { plan, size, errors, warnings };
 }

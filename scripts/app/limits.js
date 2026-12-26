@@ -43,9 +43,9 @@ export function defaultLongestEdge(crop) {
 
 // `frames` counts the frames captured, before a boomerang adds its return trip, and
 // `start` is the size the video started at, which never warns about its width or, at
-// the default length, its pixels. Returns `errors`, which rule out converting, and
-// `warnings`, which don't.
-export function checkOutput({ width, height, frames, fps, loop, estimateUpperBytes = 0, start = { width: DEFAULT_LONGEST_EDGE, height: 0 } }) {
+// the default length, its pixels. `estimate` is from estimateSize, once there is one.
+// Returns `errors`, which rule out converting, and `warnings`, which don't.
+export function checkOutput({ width, height, frames, fps, loop, estimate = null, start = { width: DEFAULT_LONGEST_EDGE, height: 0 } }) {
     const errors = [];
     const warnings = [];
     const outputFrames = outputFrameCount(frames, loop);
@@ -62,9 +62,11 @@ export function checkOutput({ width, height, frames, fps, loop, estimateUpperByt
     }
     if (errors.length > 0) return { errors, warnings };
 
-    if (estimateUpperBytes > WARN_ESTIMATE_BYTES) {
+    if (estimate?.high > WARN_ESTIMATE_BYTES) {
+        // Never an error, since those stop new estimates, so it couldn't clear.
+        const problem = estimate.low > MAX_OUTPUT_BYTES ? 'This GIF will probably be too large to finish.' : 'This could be a very large GIF.';
         const halved = Math.round(width / Math.SQRT2);
-        warnings.push(`This could be a very large GIF. Lowering the width to ${halved} would about halve it.`);
+        warnings.push(`${problem} Lowering the width to ${halved} would about halve it.`);
     } else if (outputFrames > WARN_FRAMES) {
         warnings.push(`${outputFrames} frames will take a while. A shorter trim or a lower FPS would be quicker.`);
     } else if (megapixels > warnMegapixels) {

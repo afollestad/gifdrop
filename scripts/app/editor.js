@@ -113,7 +113,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
     }
 
     function render() {
-        const derived = deriveOutput(settings, { estimateUpperBytes: lastEstimate?.high ?? 0 });
+        const derived = deriveOutput(settings, { estimate: lastEstimate });
         controls.render({
             settings,
             size: derived.size,
