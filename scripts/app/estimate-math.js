@@ -5,7 +5,10 @@
 // don't cost what a frame normally does.
 
 const WINDOWS = 8;
-const WINDOW_LENGTH = 6;
+// Leaves four frames of each run to count, since only the first showing of a repeated frame
+// costs anything, and a 30fps clip slowed down at 30 FPS shows each one two or four times.
+// Other repeats, such as five for 24fps at 0.25x, can still be well off.
+const WINDOW_LENGTH = 7;
 const SETTLING_FRAMES = 3;
 const LOW_FACTOR = 0.9;
 // On real footage the size came within 5% of the middle of this, and it's kept wider
