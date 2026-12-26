@@ -18,7 +18,6 @@ export const SIZE_LIMITS = { minWidth: 64, maxWidth: 2560, maxHeight: 2560 };
 
 const MAX_FRAMES = 1000;
 const MAX_MEGAPIXELS = 400;
-const MAX_BOOMERANG_STORE_BYTES = 256 * 1024 * 1024;
 const WARN_FRAMES = 300;
 const WARN_MEGAPIXELS = 40;
 const WARN_WIDTH = 800;
@@ -57,8 +56,6 @@ export function checkOutput({ width, height, frames, fps, loop, estimate = null,
         errors.push(`That's ${outputFrames} frames, and the limit is ${MAX_FRAMES}. Try a shorter trim or a lower FPS.`);
     } else if (megapixels > MAX_MEGAPIXELS) {
         errors.push('That GIF is too large to make. Try a smaller width or a shorter trim.');
-    } else if (loop === 'boomerang' && width * height * frames > MAX_BOOMERANG_STORE_BYTES) {
-        errors.push('That boomerang needs too much memory. Try a smaller width or a shorter trim.');
     }
     if (errors.length > 0) return { errors, warnings };
 

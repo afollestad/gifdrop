@@ -15,13 +15,11 @@ test('checkOutput rejects too many frames, counting the return trip', () => {
     assert.equal(checkOutput({ ...OK, frames: 600, loop: 'boomerang' }).errors.length, 1);
 });
 
-test('checkOutput rejects too many pixels in total', () => {
-    assert.equal(checkOutput({ ...OK, width: 1280, height: 720, frames: 500 }).errors.length, 1);
-});
-
-test('checkOutput rejects a boomerang too large to store', () => {
-    assert.equal(checkOutput({ ...OK, width: 1000, height: 1000, frames: 150, loop: 'forever' }).errors.length, 0);
-    assert.equal(checkOutput({ ...OK, width: 1000, height: 1000, frames: 300, loop: 'boomerang' }).errors.length, 1);
+test('checkOutput rejects too many pixels in total, counting the return trip', () => {
+    const large = { ...OK, width: 1000, height: 1000, frames: 300 };
+    assert.deepEqual(checkOutput(large).errors, []);
+    assert.match(checkOutput({ ...large, frames: 401 }).errors[0], /too large to make/);
+    assert.match(checkOutput({ ...large, loop: 'boomerang' }).errors[0], /too large to make/);
 });
 
 test('checkOutput gives only its most useful warning', () => {
