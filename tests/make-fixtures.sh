@@ -72,6 +72,9 @@ encode -f lavfi -i "$ALPHA_BARCODE" -c:v prores_ks -profile:v 4444 -pix_fmt yuva
 # One unchanging picture.
 encode -f lavfi -i "color=0x336699:s=320x180:r=30:d=2" "${X264[@]}" still.mp4
 
+# Long enough that a trim handle's own step, a share of the length, is over a second.
+encode -f lavfi -i "color=0x336699:s=320x180:r=1/10:d=3600" "${X264[@]}" hour.mp4
+
 # Decoding failures.
 encode -f lavfi -i "sine=frequency=440:duration=2" -c:a aac audio-only.m4a
 head -c 4096 barcode.mp4 > truncated.mp4

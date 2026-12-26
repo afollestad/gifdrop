@@ -529,6 +529,18 @@ const TESTS = {
         assert(!app.byId('trim-section').inert, 'trim is back afterward');
     },
 
+    async 'trim arrow keys move just as far in a long video'(app) {
+        pick(app, await fixture('hour.mp4'));
+        await waitForEditing(app);
+        const start = app.byId('trim-start');
+        for (let i = 0; i < 10; i++) press(app, start, 'ArrowRight');
+        equal(app.byId('trim-start-text').value, '0:01.0', 'ten presses forward');
+        for (let i = 0; i < 5; i++) press(app, start, 'ArrowLeft');
+        equal(app.byId('trim-start-text').value, '0:00.5', 'and five back');
+        press(app, app.byId('trim-end'), 'ArrowRight');
+        equal(app.byId('trim-end-text').value, '0:05.1', 'the end moves the same way');
+    },
+
     async 'the hero starts in its full size, before any script has run'(app) {
         const source = await (await fetch('/index.html')).text();
         assert(/<body[^>]*data-view="empty"/.test(source), 'the markup says so');

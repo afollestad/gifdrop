@@ -41,12 +41,13 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
             const value = Number(range.value);
             onChange(moved === 'start' ? value : start, moved === 'end' ? value : end, moved);
         });
-        // The range's own step is fine for dragging but far too small for a key press.
+        // The range's own step is fine for dragging but far too small for a key press, and on a
+        // long video too coarse, so its rounded value can't be what the press adds to.
         range.addEventListener('keydown', (event) => {
             const direction = KEY_DIRECTIONS[event.key];
             if (!direction) return;
             event.preventDefault();
-            const value = Number(range.value) + direction * (event.shiftKey ? LARGE_KEY_STEP : KEY_STEP);
+            const value = (moved === 'start' ? start : end) + direction * (event.shiftKey ? LARGE_KEY_STEP : KEY_STEP);
             onChange(moved === 'start' ? value : start, moved === 'end' ? value : end, moved);
         });
         range.addEventListener('pointerdown', () => raise(range));
