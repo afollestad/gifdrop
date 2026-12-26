@@ -501,6 +501,11 @@ const TESTS = {
         equal(app.byId('trim-start-text').value, '0:01.0', 'another pointer has no say');
         fire('pointercancel', x);
 
+        const field = app.byId('trim-start-text');
+        field.focus();
+        slide(-0.5, 'pointerup');
+        equal(field.value, '0:00.5', 'a field that had focus follows along too');
+
         slide(100, 'pointerup');
         equal(Number(app.byId('trim-end').value), Number(app.byId('trim-end').max), 'stops at the end');
         equal(app.byId('trim-length').textContent, '0:02.0 selected', 'still the same length');

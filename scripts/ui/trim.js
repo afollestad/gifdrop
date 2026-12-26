@@ -113,6 +113,14 @@ export function createTrim({ track, selection, startRange, endRange, startText, 
         });
     }
 
+    // `render` skips a field with focus, and neither dragging the selection nor, on iOS, a
+    // handle would take it away.
+    track.addEventListener('pointerdown', () => {
+        for (const text of [startText, endText]) {
+            if (document.activeElement === text) text.blur();
+        }
+    }, { capture: true });
+
     function slideTo(time) {
         if (time !== start) onSlide(time);
     }
