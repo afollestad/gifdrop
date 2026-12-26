@@ -1349,7 +1349,6 @@ progress::-moz-progress-bar {
 
 /* Drop overlay ----------------------------------------------------------- */
 
-/* The only drop target while dragging, with nothing inside able to take events. */
 .drop-overlay {
     position: fixed;
     inset: 0;

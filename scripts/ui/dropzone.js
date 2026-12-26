@@ -1,7 +1,6 @@
-// Getting a file in, by the picker or by dropping anywhere on the page. While dragging,
-// a full-page overlay is the only drop target, with nothing inside it able to receive
-// events, so entering and leaving it are the only events to track, without the counting
-// that drifts when moving between child elements.
+// Getting a file in, by the picker or by dropping anywhere on the page. A full-page overlay
+// shows while dragging, until the drag leaves what it entered last, which avoids the
+// counting that drifts when moving between child elements.
 import { checkFiles } from '../app/file-check.js';
 
 function describeDropped(dataTransfer) {
@@ -38,8 +37,11 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
 
     input.addEventListener('cancel', () => onPickerClosed());
 
+    let entered = null;
+
     function hideOverlay() {
         overlay.hidden = true;
+        entered = null;
     }
 
     // Without this on both events, the browser would navigate away to the dropped file.
@@ -53,11 +55,14 @@ export function createDropzone({ button, input, overlay, canAccept, onFile, onRe
     window.addEventListener('dragenter', (event) => {
         if (!carriesFiles(event)) return;
         claimDrag(event);
+        entered = event.target;
         overlay.hidden = false;
     });
 
-    overlay.addEventListener('dragleave', (event) => {
-        if (event.target === overlay) hideOverlay();
+    // Moving between elements enters the new one before leaving the old, so this only matches
+    // on leaving the window. A quick drag can do that before ever reaching the overlay.
+    window.addEventListener('dragleave', (event) => {
+        if (event.target === entered) hideOverlay();
     });
 
     window.addEventListener('dragover', (event) => {

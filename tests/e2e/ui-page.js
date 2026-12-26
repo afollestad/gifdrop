@@ -284,12 +284,30 @@ const TESTS = {
         assert(!over.defaultPrevented, 'not claimed');
     },
 
-    async 'leaving the page during a drag hides the overlay'(app) {
+    async 'the overlay stays while a drag moves around, and hides once it leaves'(app) {
+        const { body } = app.doc;
+        const overlay = app.byId('drop-overlay');
         const dataTransfer = transferOf(app.win, [new File(['x'], 'a.mp4', { type: 'video/mp4' })]);
-        app.win.dispatchEvent(dragEvent(app.win, 'dragenter', dataTransfer));
-        assert(!app.byId('drop-overlay').hidden, 'shows');
-        app.byId('drop-overlay').dispatchEvent(dragEvent(app.win, 'dragleave', dataTransfer));
-        assert(app.byId('drop-overlay').hidden, 'hides');
+        const send = (target, type) => target.dispatchEvent(dragEvent(app.win, type, dataTransfer));
+
+        send(body, 'dragenter');
+        assert(!overlay.hidden, 'shows');
+        send(body, 'dragleave');
+        assert(overlay.hidden, 'hides when a quick drag leaves before reaching it');
+
+        send(body, 'dragenter');
+        send(overlay, 'dragenter');
+        send(body, 'dragleave');
+        assert(!overlay.hidden, 'stays while the drag moves onto it');
+        // The open support options are above it, in the top layer.
+        send(app.byId('support-options'), 'dragenter');
+        send(overlay, 'dragleave');
+        assert(!overlay.hidden, 'stays while the drag moves over something above it');
+        send(overlay, 'dragenter');
+        send(app.byId('support-options'), 'dragleave');
+        assert(!overlay.hidden, 'stays while the drag moves back');
+        send(overlay, 'dragleave');
+        assert(overlay.hidden, 'hides once the drag leaves');
     },
 
     async 'a file with no video track fails clearly and can be dismissed'(app) {
