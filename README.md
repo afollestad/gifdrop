@@ -18,7 +18,7 @@ It opens whatever your browser can play, which usually means MP4, WebM and MOV. 
 There's no build step. Serve the repo root with any static server:
 
 ```sh
-python3 -m http.server
+python3 -m http.server --bind 127.0.0.1
 ```
 
 Tests need Node, and the browser tests also need `ffmpeg` to generate their videos:
