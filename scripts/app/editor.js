@@ -191,7 +191,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
             session.jumpPreview(settings.trimStart);
         }
         preview.playbackRate = settings.speed;
-        preview.play().catch(() => setPlaying(false));
+        session.playPreview().catch(() => setPlaying(false));
     }
 
     // Picture-in-picture and the system can play or pause the preview too, so the button

@@ -64,15 +64,17 @@ export class VideoSession {
         [this.source] = await Promise.all([resume(this.preview), resume(this.capture)]);
     }
 
-    // Reloads a preview that hit damage, and gives what it was doing one more try. A file that
-    // can't be loaded again isn't tried anymore.
+    // Reloads a preview that hit damage, and gives what it was doing one more try. If playing
+    // fails again, it waits where playing began, since the first frame may be outside the trim.
+    // A file that can't be loaded again isn't tried anymore.
     async #reloadPreview() {
         if (!this.source || this.#reloading) return;
         this.#reloading = true;
         const retry = !this.#retried;
         this.#retried = true;
         // By now Chrome has set `paused`, and loading drops the event that would say so.
-        this.#resuming = this.#playing;
+        const wasPlaying = this.#playing;
+        this.#resuming = wasPlaying;
         this.#playing = false;
         const { playbackRate } = this.preview;
         try {
@@ -82,10 +84,10 @@ export class VideoSession {
             return;
         }
         this.#reloading = false;
-        const again = retry && this.#waitingSeek === null;
-        if (again) this.#waitingSeek = this.#lastSeek;
+        const undisturbed = this.#waitingSeek === null;
+        if (undisturbed && (retry || wasPlaying)) this.#waitingSeek = this.#lastSeek;
         this.#seekNext();
-        if (again && this.#resuming) {
+        if (undisturbed && retry && this.#resuming) {
             this.preview.playbackRate = playbackRate;
             this.preview.play().catch(() => {});
         }
@@ -118,6 +120,13 @@ export class VideoSession {
             const grabber = new FrameGrabber(this.capture, { source, crop, width, height, alpha: true, signal: this.#closing.signal });
             return hasTransparency((await grabber.grab(0)).data);
         });
+    }
+
+    // Each press of Play gets its own second try at damage, from where it starts.
+    playPreview() {
+        this.#retried = false;
+        this.#lastSeek = this.preview.currentTime;
+        return this.preview.play();
     }
 
     // Pausing the element alone wouldn't stop a reload from playing it again.

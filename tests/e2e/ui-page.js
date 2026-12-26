@@ -1001,13 +1001,21 @@ const TESTS = {
         await until(() => !preview.paused && preview.currentTime > 1.5 && preview.currentTime < 3, 'the good part to play');
 
         setTrim(app, app.byId('trim-end'), 4);
-        app.byId('play-toggle').click();
-        let still = 0;
-        await until(() => {
-            // It's also paused for a moment before it tries again.
-            still = preview.paused ? still + 1 : 0;
-            return still > 20 || preview.currentTime > 3.6;
-        }, 'the preview to stop at the damage, or play past it');
+        const playToDamage = async (what) => {
+            app.byId('play-toggle').click();
+            let still = 0;
+            await until(() => {
+                // It's also paused for a moment before it tries again.
+                still = preview.paused ? still + 1 : 0;
+                return (still > 20 && preview.currentTime > .9) || preview.currentTime > 3.6;
+            }, what);
+        };
+        await playToDamage('the preview to stop inside the trim, or play past the damage');
+        const stops = preview.paused;
+        let reloads = 0;
+        preview.addEventListener('emptied', () => { reloads += 1; });
+        await playToDamage('it to stop there again');
+        assert(stops ? reloads > 1 : reloads === 0, `pressing Play again gets a second try too, not ${reloads} reloads`);
         setTrim(app, app.byId('trim-end'), 3.3);
         await pause(500);
         setTrim(app, app.byId('trim-start'), .5);
