@@ -186,7 +186,8 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
             pausePreview();
             return;
         }
-        if (preview.currentTime < settings.trimStart || preview.currentTime >= settings.trimEnd) {
+        // A seek still waiting would land after playback had started.
+        if (session.isSeekWaiting || preview.currentTime < settings.trimStart || preview.currentTime >= settings.trimEnd) {
             session.jumpPreview(settings.trimStart);
         }
         preview.playbackRate = settings.speed;

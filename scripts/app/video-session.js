@@ -127,11 +127,16 @@ export class VideoSession {
         if (!this.#reloading) this.preview.pause();
     }
 
+    // Whether the preview has yet to be sent to the last position asked for.
+    get isSeekWaiting() {
+        return this.#waitingSeek !== null;
+    }
+
     // Moves the preview at once, for playing from there.
     jumpPreview(time) {
         this.#retried = false;
-        if (this.#reloading) this.#waitingSeek = time;
-        else this.#moveTo(time);
+        this.#waitingSeek = time;
+        if (!this.#reloading) this.#moveToWaiting();
     }
 
     // Shows a moment in the preview. While a seek is underway only the latest request
@@ -142,9 +147,10 @@ export class VideoSession {
         this.#seekNext();
     }
 
-    #moveTo(time) {
-        this.#lastSeek = time;
-        this.preview.currentTime = Math.max(time, earliestPosition(this.source.firstFrameTime));
+    #moveToWaiting() {
+        this.#lastSeek = this.#waitingSeek;
+        this.#waitingSeek = null;
+        this.preview.currentTime = Math.max(this.#lastSeek, earliestPosition(this.source.firstFrameTime));
     }
 
     #seekNext() {
@@ -155,8 +161,7 @@ export class VideoSession {
             this.#seekCheck = setTimeout(() => this.#seekNext(), LOST_SEEKED_CHECK_MS);
             return;
         }
-        this.#moveTo(this.#waitingSeek);
-        this.#waitingSeek = null;
+        this.#moveToWaiting();
     }
 
     close() {

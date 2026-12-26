@@ -537,6 +537,22 @@ const TESTS = {
         equal(label(), 'Play preview', 'and says so');
     },
 
+    async 'playing right after moving the trim starts from its beginning'(app) {
+        pick(app, await loadFixture('barcode.mp4'));
+        await waitForEditing(app);
+        const preview = app.doc.querySelector('.stage-preview');
+        await until(() => !preview.seeking, 'the preview to settle');
+        const end = app.byId('trim-end');
+        // The second waits for the first, so the preview is still headed for a time inside the trim.
+        setTrim(app, end, 2);
+        setTrim(app, end, 3);
+        const positions = [];
+        for (const type of ['seeking', 'seeked']) preview.addEventListener(type, () => positions.push(preview.currentTime));
+        app.byId('play-toggle').click();
+        await until(() => !preview.paused && preview.currentTime > .3 && preview.currentTime < 1, 'it to play from the start');
+        assert(positions.every((time) => time < 1), `never sent to the trim's end, not ${positions}`);
+    },
+
     async 'trim times can be typed, and bad ones are rejected'(app) {
         pick(app, await loadFixture('barcode.mp4'));
         await waitForEditing(app);
