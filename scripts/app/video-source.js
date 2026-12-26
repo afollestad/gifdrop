@@ -12,6 +12,7 @@ const FIRST_FRAME_WAIT_MS = 150;
 const PLAY_TO_FIRST_FRAME_MS = 5000;
 const PROBE_TIMEOUT_MS = 10000;
 const PROBE_TIME = 1e7;
+const SLOWEST_SCAN_BYTES_PER_MS = 10000;
 const HAVE_CURRENT_DATA = 2;
 
 export class VideoLoadError extends Error {
@@ -144,28 +145,33 @@ async function waitForFrameAfterRefusal(video, firstFrame) {
     return time ?? 0;
 }
 
+// Working out a missing duration means reading the whole file.
+export function durationTimeoutMs(fileSize) {
+    return Math.max(PROBE_TIMEOUT_MS, fileSize / SLOWEST_SCAN_BYTES_PER_MS);
+}
+
 // Recorded WebM often has no duration in its header. Seeking past the end makes
 // the browser work it out.
-async function findDuration(video, firstFrameTime) {
-    const changed = waitForEvents(video, ['durationchange'], PROBE_TIMEOUT_MS);
+async function findDuration(video, firstFrameTime, fileSize) {
+    const changed = waitForEvents(video, ['durationchange'], durationTimeoutMs(fileSize));
     video.currentTime = PROBE_TIME;
     await changed;
     if (!Number.isFinite(video.duration)) throw new VideoLoadError('timeout', 'Could not work out the duration');
     await seekTo(video, earliestPosition(firstFrameTime));
 }
 
-async function resolveDuration(video, firstFrameTime) {
-    if (!Number.isFinite(video.duration)) await findDuration(video, firstFrameTime);
+async function resolveDuration(video, firstFrameTime, fileSize) {
+    if (!Number.isFinite(video.duration)) await findDuration(video, firstFrameTime, fileSize);
     if (video.duration === 0) throw new VideoLoadError('no-length', 'The video has no length');
 }
 
 // A video's own size can change as it plays, so crops are measured in the one it opened at.
-function describeSource({ duration, videoWidth, videoHeight }, firstFrameTime) {
-    return { duration, videoWidth, videoHeight, firstFrameTime };
+function describeSource({ duration, videoWidth, videoHeight }, firstFrameTime, fileSize) {
+    return { duration, videoWidth, videoHeight, firstFrameTime, fileSize };
 }
 
 // Resolves with the video's `source`, which stays as it is while the video plays and seeks.
-export async function loadVideo(video, url) {
+export async function loadVideo(video, url, { fileSize = 0 } = {}) {
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
@@ -180,8 +186,8 @@ export async function loadVideo(video, url) {
     if (video.videoWidth === 0) throw new VideoLoadError('no-video', 'The file has no video track');
 
     const firstFrameTime = await ensureFrameData(video, firstFrame);
-    await resolveDuration(video, firstFrameTime);
-    return describeSource(video, firstFrameTime);
+    await resolveDuration(video, firstFrameTime, fileSize);
+    return describeSource(video, firstFrameTime, fileSize);
 }
 
 // Whether the picture is HDR, in which case the browser tone-maps it down for the
@@ -200,10 +206,10 @@ export function isHdr(video) {
 
 // Finishes a load that failed as `blocked`. Call this directly from a tap's
 // handler, since play() has to start within the tap.
-export async function resumeBlockedLoad(video) {
+export async function resumeBlockedLoad(video, { fileSize = 0 } = {}) {
     const firstFrameTime = await playForFrameData(video, watchFirstFrame(video));
-    await resolveDuration(video, firstFrameTime);
-    return describeSource(video, firstFrameTime);
+    await resolveDuration(video, firstFrameTime, fileSize);
+    return describeSource(video, firstFrameTime, fileSize);
 }
 
 // Decoders are scarce on phones, and revoking a URL doesn't free one, so this

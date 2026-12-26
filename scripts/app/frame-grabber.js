@@ -62,7 +62,7 @@ export class FrameGrabber {
     async #reload(decodeError) {
         this.#retries++;
         try {
-            await loadVideo(this.#video, this.#video.currentSrc);
+            await loadVideo(this.#video, this.#video.currentSrc, this.#source);
         } catch {
             throw decodeError;
         }

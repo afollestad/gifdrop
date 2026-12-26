@@ -48,7 +48,7 @@ try {
     const url = URL.createObjectURL(new File([blob], 'footage', { type: blob.type }));
 
     const began = performance.now();
-    const source = await loadVideo(video, url);
+    const source = await loadVideo(video, url, { fileSize: blob.size });
     report.loadSeconds = seconds(began);
     report.size = [source.videoWidth, source.videoHeight];
     report.duration = source.duration;

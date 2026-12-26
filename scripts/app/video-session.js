@@ -54,12 +54,14 @@ export class VideoSession {
     // Both load together, so a tap can unlock both at once if it comes to that.
     // Resolves when both are ready, and rejects with the first failure.
     async open() {
-        [this.source] = await Promise.all([loadVideo(this.preview, this.#url), loadVideo(this.capture, this.#url)]);
+        const load = (video) => loadVideo(video, this.#url, { fileSize: this.file.size });
+        [this.source] = await Promise.all([load(this.preview), load(this.capture)]);
     }
 
     // For a load that failed as blocked, called directly from a tap's handler.
     async resume() {
-        [this.source] = await Promise.all([resumeBlockedLoad(this.preview), resumeBlockedLoad(this.capture)]);
+        const resume = (video) => resumeBlockedLoad(video, { fileSize: this.file.size });
+        [this.source] = await Promise.all([resume(this.preview), resume(this.capture)]);
     }
 
     // Reloads a preview that hit damage, and gives what it was doing one more try. A file that
@@ -74,7 +76,7 @@ export class VideoSession {
         this.#playing = false;
         const { playbackRate } = this.preview;
         try {
-            await loadVideo(this.preview, this.#url);
+            await loadVideo(this.preview, this.#url, this.source);
         } catch (error) {
             if (!this.#closing.signal.aborted) console.warn('Could not reload the preview', error);
             return;
