@@ -342,6 +342,18 @@ const TESTS = {
         assert(/more\.txt isn't a video/.test(app.byId('error-message').textContent), 'and after dragging text that was replaced');
     },
 
+    async 'a video with no length says so, or opens where the browser gives it one'(app) {
+        pick(app, await fixture('one-frame.webm', 'video/webm'));
+        // Outlasts the app's load timeout, which is what ends it in the iOS 26 simulator, since
+        // that doesn't open VP9. Firefox can't seek so short a WebM, so gives up on its length.
+        await until(() => ['editing', 'error'].includes(app.doc.body.dataset.screen), 'the editor or an error', 40000);
+        if (app.doc.body.dataset.screen === 'editing') {
+            await waitForEstimate(app);
+            return;
+        }
+        assert(/no length|too long to open/.test(app.byId('error-message').textContent), 'says why');
+    },
+
     async 'a file with no video track fails clearly and can be dismissed'(app) {
         pick(app, await fixture('audio-only.m4a', 'video/mp4'));
         await until(() => app.doc.body.dataset.screen === 'error', 'the error');

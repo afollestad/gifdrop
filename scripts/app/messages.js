@@ -5,6 +5,7 @@ import { formatTime } from './format.js';
 const LOAD_MESSAGES = {
     undecodable: "This browser can't open that video. It may use a format it doesn't support, so try converting it to MP4, or using another browser.",
     'no-video': "That file has no video this browser can show. It may be audio only, or use a format it doesn't support.",
+    'no-length': "That video has no length, so there's nothing to make a GIF from. It may be a single picture.",
     timeout: "That video took too long to open. It may use a format this browser doesn't support.",
 };
 

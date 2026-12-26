@@ -13,6 +13,7 @@ export class VideoLoadError extends Error {
     // `reason` is one of:
     //   undecodable - the browser can't read the file
     //   no-video    - it read the file, which has no picture
+    //   no-length   - it's a single moment, with nothing to play
     //   blocked     - the browser wouldn't start it without a tap
     //   timeout     - it never got as far as a frame
     constructor(reason, message) {
@@ -103,8 +104,7 @@ async function waitForFrameAfterRefusal(video) {
 
 // Recorded WebM often has no duration in its header. Seeking past the end makes
 // the browser work it out.
-async function resolveDuration(video) {
-    if (Number.isFinite(video.duration)) return;
+async function findDuration(video) {
     const changed = waitForEvents(video, ['durationchange'], PROBE_TIMEOUT_MS);
     video.currentTime = PROBE_TIME;
     await changed;
@@ -112,6 +112,11 @@ async function resolveDuration(video) {
     const seeked = waitForEvents(video, ['seeked'], PROBE_TIMEOUT_MS);
     video.currentTime = 0;
     await seeked;
+}
+
+async function resolveDuration(video) {
+    if (!Number.isFinite(video.duration)) await findDuration(video);
+    if (video.duration === 0) throw new VideoLoadError('no-length', 'The video has no length');
 }
 
 export async function loadVideo(video, url) {

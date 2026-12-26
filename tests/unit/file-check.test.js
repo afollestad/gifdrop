@@ -40,6 +40,7 @@ test('loadErrorMessage covers every load failure, with a fallback', () => {
         assert.ok(loadErrorMessage(reason).length > 0);
     }
     assert.match(loadErrorMessage('no-video'), /audio only/);
+    assert.match(loadErrorMessage('no-length'), /no length/);
 });
 
 test('convertErrorMessage names the time where a seek went wrong', () => {

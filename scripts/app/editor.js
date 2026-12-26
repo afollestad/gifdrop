@@ -217,6 +217,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
     }
 
     function failLoad(error) {
+        console.warn('Could not open the video', error);
         closeSession();
         dispatch('loadFailed', { message: loadErrorMessage(error.reason) });
     }
@@ -235,8 +236,9 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         renderCrop();
         els.stageLoading.hidden = true;
         els.unblockPanel.hidden = true;
-        dispatch('loaded');
+        // Before leaving the loading screen, since a failure can't be reported after it.
         refresh();
+        dispatch('loaded');
 
         owner.firstFrameHasTransparency().then((transparent) => {
             if (transparent) showTransparency(owner);

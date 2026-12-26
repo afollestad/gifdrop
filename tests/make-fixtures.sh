@@ -47,6 +47,9 @@ encode -f lavfi -i "$(barcode 320x360 20 4),setsar=2/1" "${X264[@]}" -g 30 barco
 # Written to a pipe, so the WebM has no duration in its header.
 encode -f lavfi -i "$(barcode 640x360 40 4)" -c:v libvpx-vp9 -crf 12 -b:v 0 -deadline realtime -cpu-used 8 -pix_fmt yuv420p -f webm - > barcode-noduration.webm
 
+# The same, with a single frame, which Chrome works out to have no length at all.
+encode -f lavfi -i "$(barcode 640x360 40 4)" -frames:v 1 -c:v libvpx-vp9 -crf 12 -b:v 0 -pix_fmt yuv420p -f webm - > one-frame.webm
+
 # A barcode that takes real work to decode, with heavy noise in a higher bitrate and
 # distant keyframes. The cells stay readable, but timing is closer to real video.
 encode -f lavfi -i "$(barcode 1280x720 80 8),noise=c0s=30:c1s=10:c2s=10:allf=t" -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -g 90 -bf 2 barcode-noisy.mp4
