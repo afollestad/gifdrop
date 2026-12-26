@@ -109,8 +109,6 @@ function render(previous) {
     byId('result-figure').hidden = view !== 'done';
     byId('trim-section').hidden = view === 'done';
     byId('stage-frame').hidden = view === 'done';
-    // Nothing to edit until a video has finished opening.
-    // or, during a conversion, that would change anything but the screen.
     for (const section of document.querySelectorAll('[data-needs-video]')) section.inert = view === 'loading' || view === 'converting';
 
     if (screen !== previous) focusFor(screen, previous);
@@ -163,8 +161,10 @@ async function openFile(file) {
     }
 }
 
+// Focus stays where it is, so nothing else would bring the message into view.
 function rejectFile(message) {
     showError(message);
+    errorPanel.scrollIntoView({ block: 'nearest' });
     status.say(message);
 }
 
@@ -185,8 +185,9 @@ const dropzone = createDropzone({
     onFile: openFile,
     onRejected: rejectFile,
     onPickerClosed() {
-        // Left unsaid over an error that's still showing, which matters more.
-        if (photosConvertsFirst && errorPanel.hidden) rejectFile(PICKER_CLOSED_MESSAGE);
+        if (!photosConvertsFirst) return;
+        // Any other error still showing matters more, and has been seen.
+        if (errorPanel.hidden || errorMessage.textContent === PICKER_CLOSED_MESSAGE) rejectFile(PICKER_CLOSED_MESSAGE);
     },
 });
 

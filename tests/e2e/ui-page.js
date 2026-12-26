@@ -846,6 +846,37 @@ const TESTS = {
         equal(app.doc.body.dataset.screen, 'editing', 'the cancelled jobs stay cancelled');
     },
 
+    async 'a rejected file says so on screen, however far down the page is'(app) {
+        const { width } = frame.style;
+        try {
+            frame.style.width = '375px';
+            pick(app, await fixture('barcode.mp4'));
+            await waitForEditing(app);
+            const scrollDown = () => {
+                app.win.scrollTo({ top: app.doc.documentElement.scrollHeight, behavior: 'instant' });
+                assert(app.win.scrollY > 300, 'scrolled well down the page');
+            };
+            const assertOnScreen = () => {
+                const { top, bottom } = app.byId('error-panel').getBoundingClientRect();
+                assert(top >= 0 && bottom <= app.win.innerHeight, `the message is on screen, not from ${top} to ${bottom} of ${app.win.innerHeight}`);
+            };
+            scrollDown();
+            await drop(app, [new File(['text'], 'notes.txt', { type: 'text/plain' })]);
+            assertOnScreen();
+            if (reportName.endsWith('-ios')) {
+                app.byId('error-dismiss').click();
+                // The second time, the message is still up.
+                for (let i = 0; i < 2; i++) {
+                    scrollDown();
+                    app.byId('file-input').dispatchEvent(new app.win.Event('cancel', { bubbles: true }));
+                    assertOnScreen();
+                }
+            }
+        } finally {
+            frame.style.width = width;
+        }
+    },
+
     async 'a dismissed rejection leaves focus somewhere useful'(app) {
         await drop(app, [new File(['text'], 'notes.txt', { type: 'text/plain' })]);
         app.byId('error-dismiss').focus();
