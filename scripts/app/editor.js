@@ -183,7 +183,7 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
         setPlaying(false);
     }
 
-    async function togglePreview() {
+    function togglePreview() {
         const { preview } = session;
         if (!preview.paused) {
             pausePreview();
@@ -193,21 +193,24 @@ export function createEditor({ els, dispatch, status, prefersReducedMotion }) {
             preview.currentTime = settings.trimStart;
         }
         preview.playbackRate = settings.speed;
-        try {
-            await preview.play();
-            setPlaying(true);
-        } catch {
-            setPlaying(false);
-        }
+        preview.play().catch(() => setPlaying(false));
     }
 
-    // Keeps playback inside the trim. Loading can play a video briefly, before there are
-    // any settings to go by, and it can reach its end while paused, which isn't a request
-    // to play.
+    // Picture-in-picture and the system can play or pause the preview too, so the button
+    // follows its events. Reaching the end pauses it as well, just before `ended`, and only
+    // `video.ended` tells that pause from someone's, so nothing may rewind before then.
+    // Loading can play it before there are settings, and it can reach its end while paused,
+    // which isn't a request to play.
     function bindPlayback(owner) {
         const video = owner.preview;
+        for (const change of ['play', 'pause']) {
+            video.addEventListener(change, () => {
+                if (owner !== session || !settings || video.ended) return;
+                setPlaying(!video.paused);
+            });
+        }
         video.addEventListener('timeupdate', () => {
-            if (owner !== session || !settings || !wantsPlaying) return;
+            if (owner !== session || !settings || !wantsPlaying || video.ended) return;
             if (video.currentTime >= settings.trimEnd) video.currentTime = settings.trimStart;
         });
         video.addEventListener('ended', () => {

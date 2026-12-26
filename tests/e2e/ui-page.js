@@ -446,6 +446,33 @@ const TESTS = {
         equal(app.byId('trim-start').value, before, 'a cancelled drag changes nothing');
     },
 
+    async 'the preview loops at the end of the video, and its button follows it'(app) {
+        pick(app, await fixture('barcode.mp4'));
+        await waitForEditing(app);
+        const toggle = app.byId('play-toggle');
+        const label = () => toggle.getAttribute('aria-label');
+        const preview = app.doc.querySelector('.stage-preview');
+        setField(app, app.byId('trim-end-text'), '0:04.0');
+        setField(app, app.byId('trim-start-text'), '0:03.5');
+
+        toggle.click();
+        await until(() => label() === 'Pause preview', 'the button to say it is playing');
+        let ends = 0;
+        preview.addEventListener('ended', () => { ends++; });
+        await until(() => ends >= 2, 'the preview to loop');
+        await until(() => !preview.paused && preview.currentTime < 3.9, 'it to play again');
+        equal(label(), 'Pause preview', 'still playing');
+
+        preview.pause();
+        await until(() => label() === 'Play preview', 'the button to follow a pause from elsewhere');
+        // A seek still finishing keeps this waiting, and the click below then refuses it.
+        preview.play().catch(() => {});
+        await until(() => label() === 'Pause preview', 'the button to follow it playing again');
+        toggle.click();
+        assert(preview.paused, 'the button pauses it');
+        equal(label(), 'Play preview', 'and says so');
+    },
+
     async 'trim times can be typed, and bad ones are rejected'(app) {
         pick(app, await fixture('barcode.mp4'));
         await waitForEditing(app);
